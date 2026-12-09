@@ -1,0 +1,124 @@
+# Conclude hardware-validation-gate after lab service reports all required manuals PASS.
+# Trigger: workflow_dispatch (QA / lab service) with campaign artifact context.
+
+name: Conclude Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      check_run_id:
+        description: GitHub check-run id for hardware-validation-gate
+        required: true
+        type: string
+      head_sha:
+        description: Commit SHA the check is attached to (informational)
+        required: false
+        type: string
+      build_key:
+        description: Studio-style buildKey
+        required: false
+        default: esp_node_s/1.5.0.demo
+      lab_campaign_id:
+        description: Optional lab campaign id to verify manuals via LAB_BASE_URL
+        required: false
+        type: string
+      force_success:
+        description: Skip lab verify (demo only)
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+permissions:
+  checks: write
+  contents: read
+
+jobs:
+  conclude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify manuals via lab service (optional)
+        id: verify
+        env:
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          LAB_QA_TOKEN: ${{ secrets.LAB_QA_TOKEN }}
+          CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
+          BUILD_KEY: ${{ inputs.build_key }}
+          FORCE: ${{ inputs.force_success }}
+        run: |
+          set -euo pipefail
+          if [ "$FORCE" = "true" ]; then
+            echo "force_success=true — skipping lab verify"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${LAB_BASE_URL:-}" ]; then
+            echo "::warning::LAB_BASE_URL unset; generating local summary only"
+            node scripts/generate-mock-campaign.mjs \
+              --out /tmp/conclude-ci \
+              --build-key "$BUILD_KEY" \
+              --candidate 1.5.0.demo \
+              --manuals-all-pass
+            echo "summary_path=/tmp/conclude-ci/summary.md" >> "$GITHUB_OUTPUT"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          REF="${CAMPAIGN_ID:-$BUILD_KEY}"
+          AUTH=()
+          if [ -n "${LAB_QA_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${LAB_QA_TOKEN}"); fi
+          curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}" -o /tmp/campaign.json
+          python3 - <<'PY'
+          import json, os, pathlib, sys
+          c = json.load(open("/tmp/campaign.json")).get("campaign") or json.load(open("/tmp/campaign.json"))
+          pending = [t for t in c.get("manualTests", []) if t.get("required") and t.get("status") != "PASS"]
+          if pending:
+              print("Required manuals not PASS:", pending)
+              sys.exit(1)
+          if c.get("gate") != "passed" and c.get("overall") != "PASS":
+              print("Campaign gate not passed:", c.get("gate"), c.get("overall"))
+              sys.exit(1)
+          pathlib.Path("/tmp/conclude-ci").mkdir(parents=True, exist_ok=True)
+          # Prefer lab summary endpoint
+          print("manuals ok")
+          PY
+          curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}/summary.md" -o /tmp/conclude-ci/summary.md || true
+          echo "summary_path=/tmp/conclude-ci/summary.md" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Patch hardware-validation-gate → success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_ID: ${{ inputs.check_run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_PATH: ${{ steps.verify.outputs.summary_path }}
+          BUILD_KEY: ${{ inputs.build_key }}
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          check_id = os.environ["CHECK_ID"]
+          lab = (os.environ.get("LAB_BASE_URL") or "").rstrip("/")
+          build_key = os.environ.get("BUILD_KEY") or ""
+          result_url = f"{lab}/results/{build_key}" if lab and build_key else os.environ["RUN_URL"]
+          summary = f"[Lab result]({result_url}) · [Conclude run]({os.environ['RUN_URL']})"
+          output = {"title": "Hardware validation success", "summary": summary}
+          path = pathlib.Path(os.environ.get("SUMMARY_PATH") or "")
+          if path.is_file():
+              text = path.read_text(errors="replace")
+              limit = 65535
+              if len(text) > limit:
+                  note = "\n\n_Truncated._\n"
+                  text = text[: limit - len(note)] + note
+              output["text"] = text
+          payload = {"status": "completed", "conclusion": "success", "output": output}
+          subprocess.run(
+              ["gh", "api", "--method", "PATCH",
+               f"repos/{os.environ['REPOSITORY']}/check-runs/{check_id}", "--input", "-"],
+              input=json.dumps(payload).encode(),
+              check=True,
+          )
+          print(f"Patched check {check_id} → success")
+          PY

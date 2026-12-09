@@ -1,0 +1,298 @@
+import { renderSummaryMarkdown } from "./summary";
+import type { Campaign } from "./types";
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statusClass(s: string): string {
+  if (s === "PASS") return "ok";
+  if (s === "pending") return "pending";
+  return "bad";
+}
+
+function campaignCard(c: Campaign): string {
+  const manuals = c.manualTests
+    .map(
+      (t) => `
+      <tr data-campaign="${esc(c.id)}" data-test="${esc(t.id)}">
+        <td><code>${esc(t.name)}</code>${t.required ? ' <span class="req">required</span>' : ""}</td>
+        <td class="${statusClass(t.status)}">${esc(t.status)}</td>
+        <td>${esc(t.details ?? "")}</td>
+        <td class="actions">
+          <button type="button" data-action="PASS">PASS</button>
+          <button type="button" data-action="FAIL">FAIL</button>
+          <button type="button" data-action="pending">pending</button>
+        </td>
+      </tr>`,
+    )
+    .join("");
+
+  const autos = c.autoTests
+    .slice(0, 12)
+    .map(
+      (t) =>
+        `<tr><td><code>${esc(t.name)}</code></td><td class="${statusClass(t.result)}">${esc(t.result)}</td><td>${esc(t.details)}</td></tr>`,
+    )
+    .join("");
+  const more =
+    c.autoTests.length > 12
+      ? `<tr><td colspan="3"><em>… ${c.autoTests.length - 12} more automatic rows (see summary)</em></td></tr>`
+      : "";
+
+  return `
+  <article class="campaign" id="c-${esc(c.id)}">
+    <header>
+      <h2>${esc(c.buildKey)}</h2>
+      <p>
+        Overall <strong class="${statusClass(c.overall)}">${esc(c.overall)}</strong>
+        · gate <code>${esc(c.gate)}</code>
+        · auto <span class="${statusClass(c.autoOverall)}">${esc(c.autoOverall)}</span>
+      </p>
+      <p class="meta">
+        <a href="/results/${encodeURIComponent(c.buildKey)}">resultUrl</a>
+        · campaign <code>${esc(c.id)}</code>
+        ${c.workflowRunUrl ? `· <a href="${esc(c.workflowRunUrl)}">workflow</a>` : ""}
+      </p>
+    </header>
+
+    <section>
+      <h3>Phases</h3>
+      <table>
+        <thead><tr><th>Phase</th><th>PASS</th><th>FAIL</th><th>BLOCKED</th><th>INFRA_ERROR</th><th>N/A</th></tr></thead>
+        <tbody>
+          ${c.phases
+            .map(
+              (p) =>
+                `<tr><td>${esc(p.phase)}</td><td>${p.PASS}</td><td>${p.FAIL}</td><td>${p.BLOCKED}</td><td>${p.INFRA_ERROR}</td><td>${p.NOT_APPLICABLE}</td></tr>`,
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h3>Firmware</h3>
+      <table>
+        <thead><tr><th>Device</th><th>Before</th><th>Release</th><th>Candidate</th></tr></thead>
+        <tbody>
+          ${c.firmware
+            .map(
+              (f) =>
+                `<tr><td>${esc(f.device)}</td><td>${esc(f.before)}</td><td>${esc(f.release)}</td><td>${esc(f.candidate)}</td></tr>`,
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h3>Automatic results (sample)</h3>
+      <table>
+        <thead><tr><th>Test</th><th>Result</th><th>Details</th></tr></thead>
+        <tbody>${autos}${more}</tbody>
+      </table>
+    </section>
+
+    <section>
+      <h3>Manual QA</h3>
+      <p class="hint">Required manuals must be PASS before the gate can conclude success.</p>
+      <table>
+        <thead><tr><th>Test</th><th>Result</th><th>Details</th><th>Update</th></tr></thead>
+        <tbody>${manuals}</tbody>
+      </table>
+      <p>
+        <button type="button" class="conclude" data-conclude="${esc(c.id)}" ${c.gate === "passed" ? "" : "disabled"}>
+          Conclude gate (GitHub Checks API)
+        </button>
+        <span class="conclude-status" id="conclude-${esc(c.id)}"></span>
+      </p>
+    </section>
+
+    <details>
+      <summary>summary.md</summary>
+      <pre class="summary">${esc(renderSummaryMarkdown(c))}</pre>
+    </details>
+  </article>`;
+}
+
+export function renderDashboardHtml(campaigns: Campaign[], qaTokenHint: boolean): string {
+  const body =
+    campaigns.length === 0
+      ? `<p class="empty">No campaigns yet. POST /api/campaigns or open <a href="/api/seed">/api/seed</a>.</p>`
+      : campaigns.map(campaignCard).join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chronos firmware lab (mock)</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --ok: #3fb950;
+      --bad: #f85149;
+      --pending: #d29922;
+      --accent: #58a6ff;
+      --font: "IBM Plex Sans", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1a2332, var(--bg));
+      color: var(--text); font-family: var(--font); line-height: 1.45;
+    }
+    header.top {
+      padding: 1.5rem 1.75rem 1rem; border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #121820, transparent);
+    }
+    header.top h1 { margin: 0 0 .35rem; font-size: 1.6rem; letter-spacing: .02em; }
+    header.top p { margin: 0; color: var(--muted); max-width: 52rem; }
+    main { padding: 1.25rem 1.75rem 3rem; display: grid; gap: 1.5rem; }
+    .campaign {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 1rem 1.25rem 1.25rem;
+    }
+    .campaign h2 { margin: 0 0 .25rem; font-size: 1.15rem; font-family: var(--mono); }
+    .campaign h3 { margin: 1.1rem 0 .4rem; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .meta, .hint { color: var(--muted); font-size: .9rem; }
+    a { color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { border: 1px solid var(--border); padding: .4rem .55rem; text-align: left; vertical-align: top; }
+    th { background: #21262d; color: var(--muted); font-weight: 600; }
+    code { font-family: var(--mono); font-size: .84em; }
+    .ok { color: var(--ok); font-weight: 600; }
+    .bad { color: var(--bad); font-weight: 600; }
+    .pending { color: var(--pending); font-weight: 600; }
+    .req { font-size: .7rem; color: var(--pending); border: 1px solid var(--pending); padding: 0 .3rem; border-radius: 3px; }
+    button {
+      background: #21262d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: .25rem .55rem; cursor: pointer; font: inherit;
+    }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.conclude { background: #238636; border-color: #2ea043; margin-top: .5rem; }
+    .actions { white-space: nowrap; }
+    pre.summary {
+      background: #0d1117; border: 1px solid var(--border); padding: .75rem;
+      overflow: auto; max-height: 22rem; font-family: var(--mono); font-size: .78rem;
+    }
+    .token-bar {
+      margin-top: .75rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;
+    }
+    .token-bar input {
+      background: #0d1117; border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: .35rem .55rem; min-width: 16rem; font-family: var(--mono);
+    }
+    .empty { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>Chronos firmware lab</h1>
+    <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
+    <div class="token-bar">
+      <label for="qaToken">QA token</label>
+      <input id="qaToken" type="password" placeholder="${qaTokenHint ? "demo-qa-token" : "LAB_QA_TOKEN"}" autocomplete="off" />
+      <button type="button" id="seedBtn">Seed demo campaign</button>
+      <a href="/api/campaigns">JSON API</a>
+    </div>
+  </header>
+  <main>${body}</main>
+  <script>
+    const tokenEl = document.getElementById('qaToken');
+    const saved = localStorage.getItem('labQaToken');
+    if (saved) tokenEl.value = saved;
+    tokenEl.addEventListener('change', () => localStorage.setItem('labQaToken', tokenEl.value));
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ 'content-type': 'application/json' }, opts.headers || {});
+      const t = tokenEl.value.trim();
+      if (t) headers['authorization'] = 'Bearer ' + t;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const text = await res.text();
+      let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+      if (!res.ok) throw new Error(data.error || res.statusText || 'request failed');
+      return data;
+    }
+
+    document.getElementById('seedBtn').addEventListener('click', async () => {
+      try {
+        await api('/api/seed', { method: 'POST' });
+        location.reload();
+      } catch (e) { alert(e.message); }
+    });
+
+    document.querySelectorAll('button[data-action]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const tr = btn.closest('tr');
+        const campaignId = tr.dataset.campaign;
+        const testId = tr.dataset.test;
+        try {
+          await api('/api/campaigns/' + campaignId + '/manual/' + encodeURIComponent(testId), {
+            method: 'PATCH',
+            body: JSON.stringify({ status: btn.dataset.action }),
+          });
+          location.reload();
+        } catch (e) { alert(e.message); }
+      });
+    });
+
+    document.querySelectorAll('button[data-conclude]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.conclude;
+        const status = document.getElementById('conclude-' + id);
+        status.textContent = '…';
+        try {
+          const data = await api('/api/campaigns/' + id + '/conclude', { method: 'POST', body: '{}' });
+          status.textContent = data.message || 'ok';
+          if (data.campaign) setTimeout(() => location.reload(), 600);
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      });
+    });
+  </script>
+</body>
+</html>`;
+}
+
+export function renderResultPage(c: Campaign): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Validation · ${esc(c.buildKey)}</title>
+  <style>
+    body { margin: 0; font-family: "IBM Plex Sans", sans-serif; background: #0d1117; color: #e6edf3; }
+    main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    a { color: #58a6ff; }
+    .ok { color: #3fb950; } .bad { color: #f85149; } .pending { color: #d29922; }
+    pre { background: #161b22; border: 1px solid #30363d; padding: 1rem; overflow: auto; font-size: .82rem; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="/">← Lab dashboard</a></p>
+    <h1>Hardware validation</h1>
+    <p>Result: <strong class="${statusClass(c.overall)}">${esc(c.overall)}</strong> · <code>${esc(c.buildKey)}</code></p>
+    <p>Stable <code>resultUrl</code> for Studio metadata: <code>${esc(c.resultUrl)}</code></p>
+    <pre>${esc(renderSummaryMarkdown(c))}</pre>
+    <p><a href="/api/campaigns/${esc(c.id)}/annotation">annotation JSON</a>
+       · <a href="/api/campaigns/${esc(c.id)}/report.json">report.json</a>
+       · <a href="/api/campaigns/${esc(c.id)}/summary.md">summary.md</a></p>
+  </main>
+</body>
+</html>`;
+}

@@ -1,0 +1,11 @@
+# Mock bench description (not used by real MQTT). Mirrors SPECTRE bench shape for docs/demo.
+broker:
+  host: mock-mqtt.local
+  port: 1883
+devices:
+  - id: "158812474185272"
+  - id: "158812474185248"
+  - id: "158812474185176"
+  - id: "158812474185204"
+  - id: "158812474185188"
+notes: Demo only — hardware job never connects.

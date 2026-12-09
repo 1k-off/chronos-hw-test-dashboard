@@ -1,0 +1,8 @@
+{
+  "buildKey": "esp_node_s/1.5.0.demo",
+  "validationResultUrl": "http://127.0.0.1:8787/results/esp_node_s%2F1.5.0.demo",
+  "validationStatus": "pending",
+  "validationRunId": "local-demo",
+  "schemaVersion": "lab-demo-1",
+  "_comment": "Pipeline/lab writes this shape. Portal PUT validation-result (future) would persist it on FirmwareBuildAnnotation. validationStatus becomes PASS after required manuals pass and the gate concludes."
+}

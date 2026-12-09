@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "demo": true,
+  "campaign_id": "local-demo",
+  "build_key": "esp_node_s/1.5.0.demo",
+  "summary": {
+    "overall": "pending",
+    "auto_overall": "PASS",
+    "gate": "manuals_pending",
+    "counts": {
+      "auto": 36,
+      "manual": 3,
+      "manual_pending": 2
+    }
+  },
+  "firmware_under_test": {
+    "fw": "1.5.0.demo",
+    "hardwareProfile": "esp32s3_spectre_node",
+    "securityProfile": "unsigned"
+  },
+  "result_url": "http://127.0.0.1:8787/results/esp_node_s%2F1.5.0.demo"
+}

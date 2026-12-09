@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local wrangler dev (never commit .dev.vars)
+LAB_INGEST_TOKEN=demo-ingest-token
+LAB_QA_TOKEN=demo-qa-token
+# Optional: real GitHub PAT only when concluding Checks API against a real remote
+# GITHUB_TOKEN=

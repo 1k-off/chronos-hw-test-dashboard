@@ -1,0 +1,191 @@
+# Mocked Chronos / SPECTRE-shaped hardware validation (no real devices).
+# Jobs: select → hardware (mock) → report
+# Gate check name: hardware-validation-gate
+#
+# Manual QA: after automatic mocks PASS, required manuals in the lab service
+# keep the gate conclusion=failure until conclude-gate.yml (or lab /conclude) runs.
+
+name: Hardware Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_key:
+        description: Fake Studio buildKey (e.g. esp_node_s/1.5.0.demo)
+        required: false
+        default: esp_node_s/1.5.0.demo
+      candidate_version:
+        description: Candidate firmware version string
+        required: false
+        default: 1.5.0.demo
+
+permissions:
+  contents: read
+  checks: write
+  actions: read
+
+concurrency:
+  group: chronos-mock-hardware-bench
+  cancel-in-progress: false
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      check_id: ${{ steps.gate.outputs.check_id }}
+      head_sha: ${{ steps.gate.outputs.head_sha }}
+      build_key: ${{ steps.gate.outputs.build_key }}
+      candidate: ${{ steps.gate.outputs.candidate }}
+    steps:
+      - name: Create hardware-validation-gate (in_progress)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUILD_KEY: ${{ inputs.build_key || vars.DEMO_BUILD_KEY || 'esp_node_s/1.5.0.demo' }}
+          CANDIDATE: ${{ inputs.candidate_version || '1.5.0.demo' }}
+        run: |
+          set -euo pipefail
+          # Soft-fail create when Checks API unavailable (fork / missing perm) — still run mocks.
+          CHECK_ID=""
+          if RESPONSE=$(gh api --method POST "repos/${REPOSITORY}/check-runs" \
+              -f name='hardware-validation-gate' \
+              -f head_sha="${HEAD_SHA}" \
+              -f status='in_progress' \
+              -f details_url="${WORKFLOW_URL}" \
+              -f 'output[title]=Mock hardware validation' \
+              -f 'output[summary]=Waiting for mocked bench + manual QA gate.' 2>/tmp/check_err); then
+            CHECK_ID=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<<"$RESPONSE")
+            echo "Created check_run id=${CHECK_ID}"
+          else
+            echo "::warning::Could not create check-run (demo continues): $(cat /tmp/check_err)"
+          fi
+          {
+            echo "check_id=${CHECK_ID}"
+            echo "head_sha=${HEAD_SHA}"
+            echo "build_key=${BUILD_KEY}"
+            echo "candidate=${CANDIDATE}"
+          } >> "$GITHUB_OUTPUT"
+
+  hardware:
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      manuals_pending: ${{ steps.mock.outputs.manuals_pending }}
+      campaign_id: ${{ steps.mock.outputs.campaign_id }}
+      auto_ok: ${{ steps.mock.outputs.auto_ok }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate mocked campaign summary
+        id: mock
+        env:
+          BUILD_KEY: ${{ needs.select.outputs.build_key }}
+          CANDIDATE: ${{ needs.select.outputs.candidate }}
+          HEAD_SHA: ${{ needs.select.outputs.head_sha }}
+          CHECK_ID: ${{ needs.select.outputs.check_id }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/validation-ci
+          node scripts/generate-mock-campaign.mjs \
+            --out build/validation-ci \
+            --build-key "$BUILD_KEY" \
+            --candidate "$CANDIDATE" \
+            --head-sha "$HEAD_SHA" \
+            --check-run-id "$CHECK_ID" \
+            --workflow-run-id "$RUN_ID" \
+            --workflow-run-url "$RUN_URL" \
+            --lab-base-url "${LAB_BASE_URL:-}" \
+            --lab-token "${LAB_INGEST_TOKEN:-}"
+
+          cat build/validation-ci/summary.md >> "$GITHUB_STEP_SUMMARY"
+          echo "manuals_pending=$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json"))["summary"]["counts"]["manual_pending"])')" >> "$GITHUB_OUTPUT"
+          echo "campaign_id=$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json")).get("campaign_id",""))')" >> "$GITHUB_OUTPUT"
+          echo "auto_ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload hardware-validation artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardware-validation-${{ github.run_id }}
+          path: |
+            build/validation-ci/summary.md
+            build/validation-ci/report.json
+            build/validation-ci/annotation.json
+            build/validation-ci/ingest-payload.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  report:
+    needs: [select, hardware]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: hardware-validation-${{ github.run_id }}
+          path: results
+
+      - name: Complete gate (failure while manuals pending)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_ID: ${{ needs.select.outputs.check_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HARDWARE_RESULT: ${{ needs.hardware.result }}
+          MANUALS_PENDING: ${{ needs.hardware.outputs.manuals_pending }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          check_id = os.environ.get("CHECK_ID") or ""
+          hw = os.environ.get("HARDWARE_RESULT", "failure")
+          try:
+              pending = int(os.environ.get("MANUALS_PENDING") or "1")
+          except ValueError:
+              pending = 1
+          # Auto mocks must succeed AND no required manuals pending for success.
+          success = hw == "success" and pending == 0
+          conclusion = "success" if success else "failure"
+          summary = (
+              f"[Workflow run]({os.environ['RUN_URL']}). "
+              + ("All automatic + required manual tests PASS." if success
+                 else f"Gate held: hardware={hw}, required manuals pending={pending}. "
+                      "Mark manuals PASS in the lab dashboard, then run Conclude Gate.")
+          )
+          output = {"title": f"Hardware validation {conclusion}", "summary": summary}
+          path = pathlib.Path("results/summary.md")
+          if path.is_file():
+              text = path.read_text(errors="replace")
+              limit = 65535
+              if len(text) > limit:
+                  note = "\n\n_Truncated; see workflow Step Summary / lab resultUrl._\n"
+                  text = text[: limit - len(note)] + note
+              output["text"] = text
+          if not check_id:
+              print("No check_id; skipping Checks API patch")
+              print(f"Would conclude={conclusion} pending={pending}")
+              sys.exit(0 if success else 1)
+          payload = {"status": "completed", "conclusion": conclusion, "output": output}
+          subprocess.run(
+              ["gh", "api", "--method", "PATCH",
+               f"repos/{os.environ['REPOSITORY']}/check-runs/{check_id}", "--input", "-"],
+              input=json.dumps(payload).encode(),
+              check=True,
+          )
+          print(f"Patched check {check_id} → {conclusion}")
+          sys.exit(0 if success else 1)
+          PY
