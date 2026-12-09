@@ -1,5 +1,5 @@
-import { renderSummaryMarkdown } from "./summary";
-import type { Campaign, Env } from "./types";
+import { renderSummaryMarkdown } from "./summary.js";
+import type { Campaign, Env } from "./types.js";
 
 export async function patchCheckRun(
   env: Env,
@@ -10,7 +10,7 @@ export async function patchCheckRun(
     return {
       ok: false,
       message:
-        "GITHUB_TOKEN not set on the lab service. Set wrangler secret / .dev.vars, or dispatch conclude-gate.yml with a repo token.",
+        "GITHUB_TOKEN not set on the lab service. Set the GITHUB_TOKEN env var (compose/.env), or dispatch conclude-gate.yml with a repo token.",
     };
   }
   if (!campaign.checkRunId) {

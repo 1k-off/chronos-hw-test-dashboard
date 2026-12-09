@@ -63,7 +63,7 @@ Each campaign exposes:
 
 | Artifact | Path |
 | --- | --- |
-| Human result page | `{LAB_PUBLIC_BASE_URL}/results/{urlEncodedBuildKey}` |
+| Human result page | `{PUBLIC_BASE_URL}/results/{urlEncodedBuildKey}` |
 | JSON metadata | same URL `?format=json` or `/api/campaigns/{id}/annotation` |
 | SPECTRE-like summary | `/api/campaigns/{id}/summary.md` |
 | report.json (schema 2-ish) | `/api/campaigns/{id}/report.json` |

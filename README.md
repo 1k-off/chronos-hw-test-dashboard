@@ -2,19 +2,30 @@
 
 **Mocked** Chronos firmware hardware-validation lab + QA dashboard.
 
-Mirrors the SPECTRE `hardware-validation` shape (select → hardware → report, `hardware-validation-gate` check, SPECTRE-like `summary.md`) with **no real devices**. Required manual tests live in a Cloudflare Worker lab service; unfinished manuals keep the gate at **failure** until QA marks them PASS and a conclude path runs.
+Mirrors the SPECTRE `hardware-validation` shape (select → hardware → report, `hardware-validation-gate` check, SPECTRE-like `summary.md`) with **no real devices**. Required manual tests live in a small Node HTTP lab service; unfinished manuals keep the gate at **failure** until QA marks them PASS and a conclude path runs.
 
 Intended GitHub remote: [`1k-off/chronos-hw-test-dashboard`](https://github.com/1k-off/chronos-hw-test-dashboard) (private preferred).
 
-## Quick start (local dashboard)
+> **Note:** The Cloudflare Workers / wrangler path was dropped. Run with **Podman/Docker** (preferred) or plain Node.
+
+## Quick start (Podman / Docker)
 
 ```bash
-npm install
-cp .dev.vars.example .dev.vars
-npm run dev
+cp .env.example .env
+podman compose up --build
+# or: docker compose up --build
 ```
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**.
+
+## Quick start (Node, no container)
+
+```bash
+npm install
+cp .env.example .env   # optional; tokens optional when unset
+npm run build && npm start
+# or iterative: npm run dev
+```
 
 | Action | How |
 | --- | --- |
@@ -25,12 +36,24 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**.
 | Annotation JSON | `/api/campaigns/:id/annotation` |
 | Conclude Checks API | `POST /api/campaigns/:id/conclude` (needs `GITHUB_TOKEN` + `checkRunId`) |
 
-Generate a local summary artifact without the Worker:
+Generate a local summary artifact without the lab service:
 
 ```bash
 npm run mock:summary
 # → build/validation-ci/{summary.md,report.json,annotation.json}
 ```
+
+## Environment
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8787` | Listen port |
+| `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries (`LAB_PUBLIC_BASE_URL` also accepted) |
+| `LAB_INGEST_TOKEN` | *(unset = open)* | Bearer for `POST /api/campaigns` |
+| `LAB_QA_TOKEN` | *(unset = open)* | Bearer for manual updates / conclude |
+| `GITHUB_TOKEN` | *(optional)* | PAT with `checks:write` for conclude-from-service |
+| `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Seed build key |
+| `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | Checks API target |
 
 ## Demo flow
 
@@ -58,38 +81,16 @@ Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`.
 | `.github/workflows/hardware-validation.yml` | Mocked select → hardware → report + gate |
 | `.github/workflows/conclude-gate.yml` | Manual conclude after manuals PASS |
 
-### Secrets (set after remote + write access work)
+### Secrets / variables (after a public lab URL exists)
 
-| Secret | Used by | Purpose |
+| Type | Name | Purpose |
 | --- | --- | --- |
-| `LAB_INGEST_TOKEN` | hardware job | Bearer token when posting to lab `POST /api/campaigns` |
-| `LAB_QA_TOKEN` | conclude-gate (optional verify) | Read/verify campaign from lab |
-| *(Worker)* `LAB_INGEST_TOKEN` | wrangler secret | Same ingest auth on the service |
-| *(Worker)* `LAB_QA_TOKEN` | wrangler secret | Dashboard / conclude auth |
-| *(Worker)* `GITHUB_TOKEN` | wrangler secret | PAT with `checks:write` if concluding from the Worker |
+| Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` |
+| Secret | `LAB_QA_TOKEN` | Optional lab verify from conclude-gate |
+| Variable | `LAB_BASE_URL` | Public lab base URL (no trailing slash) |
+| Variable | `DEMO_BUILD_KEY` | Optional override |
 
 `github.token` in Actions is enough for creating/patching check-runs **in this repo** once workflows run with `checks: write`.
-
-### Variables
-
-| Variable | Purpose |
-| --- | --- |
-| `LAB_BASE_URL` | Public lab base URL (e.g. `https://chronos-hw-test-dashboard.<subdomain>.workers.dev`) |
-| `DEMO_BUILD_KEY` | Optional override (default `esp_node_s/1.5.0.demo`) |
-
-Local Worker vars live in `wrangler.toml` / `.dev.vars` (see `.dev.vars.example`).
-
-## Deploy lab Worker (later)
-
-```bash
-npx wrangler secret put LAB_INGEST_TOKEN
-npx wrangler secret put LAB_QA_TOKEN
-# optional conclude-from-service:
-npx wrangler secret put GITHUB_TOKEN
-npx wrangler deploy
-```
-
-Then set repo variable `LAB_BASE_URL` to the workers.dev (or custom) URL.
 
 ## Firmware metadata (docs only)
 
@@ -98,7 +99,8 @@ See [`docs/firmware-metadata-contract.md`](docs/firmware-metadata-contract.md) a
 ## Layout
 
 ```text
-src/                     Cloudflare Worker (API + dashboard UI)
+src/                     Node HTTP service (API + dashboard UI)
+Dockerfile / compose.yaml  Podman & Docker Compose
 scripts/generate-mock-campaign.mjs
 .github/workflows/       hardware-validation.yml, conclude-gate.yml
 docs/                    metadata contract + samples
@@ -108,5 +110,5 @@ fixtures/bench.yaml      mock bench description
 ## Explicitly mocked
 
 - No MQTT bench, no `chronos_validation` package, no firmware binaries
-- In-memory campaign store (resets when the isolate restarts)
+- In-memory campaign store (resets when the process/container restarts)
 - Check creation soft-warns if the Checks API is unavailable

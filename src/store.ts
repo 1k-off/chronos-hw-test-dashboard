@@ -5,11 +5,11 @@ import {
   demoAutoTests,
   demoFirmwareRows,
   demoPhases,
-} from "./fixtures";
-import { annotationFor, recomputeOverall } from "./summary";
-import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types";
+} from "./fixtures.js";
+import { annotationFor, recomputeOverall } from "./summary.js";
+import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types.js";
 
-/** Process-local campaign store (demo). Resets when the Worker isolate restarts. */
+/** Process-local campaign store (demo). Resets when the Node process restarts. */
 const campaigns = new Map<string, Campaign>();
 const byBuildKey = new Map<string, string>();
 
@@ -31,7 +31,7 @@ export function getByBuildKey(buildKey: string): Campaign | undefined {
 }
 
 export function resultUrlFor(env: Env, buildKey: string): string {
-  const base = env.LAB_PUBLIC_BASE_URL.replace(/\/$/, "");
+  const base = env.PUBLIC_BASE_URL.replace(/\/$/, "");
   return `${base}/results/${encodeURIComponent(buildKey)}`;
 }
 
@@ -137,7 +137,7 @@ export function seedDemo(env: Env): Campaign {
     releaseVersion: DEFAULT_RELEASE,
     headSha: "demohead0001",
     workflowRunId: "local-demo",
-    workflowRunUrl: `${env.LAB_PUBLIC_BASE_URL}/`,
+    workflowRunUrl: `${env.PUBLIC_BASE_URL}/`,
     autoOverall: "PASS",
   });
 }

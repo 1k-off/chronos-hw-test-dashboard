@@ -1,5 +1,5 @@
-import { renderSummaryMarkdown } from "./summary";
-import type { Campaign } from "./types";
+import { renderSummaryMarkdown } from "./summary.js";
+import type { Campaign } from "./types.js";
 
 function esc(s: string): string {
   return s

@@ -1,9 +1,11 @@
 # chronos-hw-test-dashboard
 
-Mocked Chronos firmware lab: GitHub Actions hardware-validation shape + Cloudflare Worker QA dashboard.
+Mocked Chronos firmware lab: GitHub Actions hardware-validation shape + Node HTTP QA dashboard (Docker/Podman).
 
 - **No real hardware / MQTT / SPECTRE runner.**
-- Local: `npm install && cp .dev.vars.example .dev.vars && npm run dev` → http://127.0.0.1:8787
+- **Preferred:** `cp .env.example .env && podman compose up --build` → http://127.0.0.1:8787
+- **Node:** `npm install && npm run build && npm start` (or `npm run dev`)
 - Seed: open dashboard “Seed demo campaign” or `POST /api/seed`
+- Env: `LAB_INGEST_TOKEN`, `LAB_QA_TOKEN`, optional `GITHUB_TOKEN`, `PORT` (8787), `PUBLIC_BASE_URL`
 - Metadata contract (docs only): `docs/firmware-metadata-contract.md`
-- Do not push until write access to `1k-off/chronos-hw-test-dashboard` is confirmed.
+- Cloudflare Workers / wrangler path was dropped; do not reintroduce wrangler for the demo stand.

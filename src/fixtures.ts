@@ -1,4 +1,4 @@
-import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts } from "./types";
+import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts } from "./types.js";
 
 /** Mock bench device IDs (demo only — not real Chronos hardware). */
 export const DEMO_DEVICES = [

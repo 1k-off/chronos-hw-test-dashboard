@@ -1,20 +1,19 @@
 {
   "name": "chronos-hw-test-dashboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Mocked Chronos firmware hardware-validation lab + QA dashboard (demo)",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "start": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "build": "tsc",
+    "dev": "node --watch --experimental-strip-types src/server.ts",
+    "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "mock:summary": "node scripts/generate-mock-campaign.mjs"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20251205.0",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.172.1"
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=20"

@@ -1,0 +1,18 @@
+services:
+  lab:
+    build: .
+    image: chronos-hw-test-dashboard:local
+    ports:
+      - "${PORT:-8787}:8787"
+    environment:
+      PORT: "8787"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:8787}"
+      LAB_INGEST_TOKEN: "${LAB_INGEST_TOKEN:-demo-ingest-token}"
+      LAB_QA_TOKEN: "${LAB_QA_TOKEN:-demo-qa-token}"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      DEMO_BUILD_KEY: "${DEMO_BUILD_KEY:-esp_node_s/1.5.0.demo}"
+      GITHUB_OWNER: "${GITHUB_OWNER:-1k-off}"
+      GITHUB_REPO: "${GITHUB_REPO:-chronos-hw-test-dashboard}"
+      CHECK_NAME: "${CHECK_NAME:-hardware-validation-gate}"
+    # Demo store is in-memory; no volume required.
+    restart: unless-stopped

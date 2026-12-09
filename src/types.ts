@@ -106,7 +106,8 @@ export interface IngestPayload {
 }
 
 export interface Env {
-  LAB_PUBLIC_BASE_URL: string;
+  /** Public lab base URL used in resultUrl / summaries (no trailing slash). */
+  PUBLIC_BASE_URL: string;
   DEMO_BUILD_KEY: string;
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
