@@ -120,11 +120,14 @@ function campaignCard(c: Campaign): string {
   </article>`;
 }
 
-export function renderDashboardHtml(campaigns: Campaign[], qaTokenHint: boolean): string {
+/** @param demoQaPrefill when set to the known demo token, prefill the QA input for local demos */
+export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: string): string {
   const body =
     campaigns.length === 0
       ? `<p class="empty">No campaigns yet. POST /api/campaigns or open <a href="/api/seed">/api/seed</a>.</p>`
       : campaigns.map(campaignCard).join("\n");
+  const qaValue = demoQaPrefill ? esc(demoQaPrefill) : "";
+  const qaPlaceholder = demoQaPrefill ? esc(demoQaPrefill) : "LAB_QA_TOKEN";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -202,7 +205,7 @@ export function renderDashboardHtml(campaigns: Campaign[], qaTokenHint: boolean)
     <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
     <div class="token-bar">
       <label for="qaToken">QA token</label>
-      <input id="qaToken" type="password" placeholder="${qaTokenHint ? "demo-qa-token" : "LAB_QA_TOKEN"}" autocomplete="off" />
+      <input id="qaToken" type="password" value="${qaValue}" placeholder="${qaPlaceholder}" autocomplete="off" />
       <button type="button" id="seedBtn">Seed demo campaign</button>
       <a href="/api/campaigns">JSON API</a>
     </div>
@@ -212,6 +215,7 @@ export function renderDashboardHtml(campaigns: Campaign[], qaTokenHint: boolean)
     const tokenEl = document.getElementById('qaToken');
     const saved = localStorage.getItem('labQaToken');
     if (saved) tokenEl.value = saved;
+    else if (tokenEl.value) localStorage.setItem('labQaToken', tokenEl.value);
     tokenEl.addEventListener('change', () => localStorage.setItem('labQaToken', tokenEl.value));
 
     async function api(path, opts = {}) {

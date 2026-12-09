@@ -13,8 +13,9 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
     GITHUB_OWNER: env.GITHUB_OWNER?.trim() || "1k-off",
     GITHUB_REPO: env.GITHUB_REPO?.trim() || "chronos-hw-test-dashboard",
     CHECK_NAME: env.CHECK_NAME?.trim() || "hardware-validation-gate",
-    LAB_INGEST_TOKEN: emptyToUndef(env.LAB_INGEST_TOKEN),
-    LAB_QA_TOKEN: emptyToUndef(env.LAB_QA_TOKEN),
+    // Local / compose demo defaults (match .env.example). Override or clear for production.
+    LAB_INGEST_TOKEN: emptyToUndef(env.LAB_INGEST_TOKEN) ?? "demo-ingest-token",
+    LAB_QA_TOKEN: emptyToUndef(env.LAB_QA_TOKEN) ?? "demo-qa-token",
     GITHUB_TOKEN: emptyToUndef(env.GITHUB_TOKEN),
   };
 }

@@ -43,12 +43,18 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 function requireToken(req: Request, expected: string | undefined, label: string): Response | null {
   if (!expected) {
-    // Local demo convenience: tokens optional when unset.
+    // Open when explicitly cleared (empty env after stripping defaults elsewhere).
     return null;
   }
   const got = bearer(req);
   if (!got || !timingSafeEqual(got, expected)) {
-    return json({ error: `${label} required` }, 401);
+    return json(
+      {
+        error: `${label} required`,
+        message: `Send Authorization: Bearer <${label}> (local demo: demo-qa-token / demo-ingest-token).`,
+      },
+      401,
+    );
   }
   return null;
 }
@@ -77,7 +83,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   if (pathname === "/" && request.method === "GET") {
-    return text(renderDashboardHtml(listCampaigns(), Boolean(env.LAB_QA_TOKEN)), 200, "text/html; charset=utf-8");
+    // Prefill only the known demo token in HTML — never leak a custom production secret.
+    const demoQaPrefill = env.LAB_QA_TOKEN === "demo-qa-token" ? "demo-qa-token" : undefined;
+    return text(renderDashboardHtml(listCampaigns(), demoQaPrefill), 200, "text/html; charset=utf-8");
   }
 
   if ((pathname === "/api/seed" || pathname === "/api/seed/") && (request.method === "POST" || request.method === "GET")) {

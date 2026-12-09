@@ -16,13 +16,13 @@ podman compose up --build
 # or: docker compose up --build
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**. The QA token field is prefilled with `demo-qa-token` for local demos.
 
 ## Quick start (Node, no container)
 
 ```bash
 npm install
-cp .env.example .env   # optional; tokens optional when unset
+cp .env.example .env   # recommended; server also defaults demo tokens if unset
 npm run build && npm start
 # or iterative: npm run dev
 ```
@@ -31,7 +31,7 @@ npm run build && npm start
 | --- | --- |
 | List campaigns | `GET /api/campaigns` |
 | Ingest CI results | `POST /api/campaigns` + `Authorization: Bearer $LAB_INGEST_TOKEN` |
-| Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + QA token |
+| Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + `Authorization: Bearer $LAB_QA_TOKEN` |
 | Result page (Studio-ready URL) | `/results/esp_node_s%2F1.5.0.demo` |
 | Annotation JSON | `/api/campaigns/:id/annotation` |
 | Conclude Checks API | `POST /api/campaigns/:id/conclude` (needs `GITHUB_TOKEN` + `checkRunId`) |
@@ -49,8 +49,8 @@ npm run mock:summary
 | --- | --- | --- |
 | `PORT` | `8787` | Listen port |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries (`LAB_PUBLIC_BASE_URL` also accepted) |
-| `LAB_INGEST_TOKEN` | *(unset = open)* | Bearer for `POST /api/campaigns` |
-| `LAB_QA_TOKEN` | *(unset = open)* | Bearer for manual updates / conclude |
+| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Bearer for `POST /api/campaigns` (compose / `.env.example` / server default) |
+| `LAB_QA_TOKEN` | `demo-qa-token` | Bearer for manual updates / conclude (same defaults; required on those routes when set) |
 | `GITHUB_TOKEN` | *(optional)* | PAT with `checks:write` for conclude-from-service |
 | `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Seed build key |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | Checks API target |
