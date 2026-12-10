@@ -17,6 +17,10 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
     // Local / compose demo defaults (match .env.example). Override or clear for production.
     LAB_INGEST_TOKEN: emptyToUndef(env.LAB_INGEST_TOKEN) ?? "demo-ingest-token",
     GITHUB_TOKEN: emptyToUndef(env.GITHUB_TOKEN),
+    GITHUB_APP_ID: emptyToUndef(env.GITHUB_APP_ID),
+    GITHUB_APP_PRIVATE_KEY: emptyToUndef(env.GITHUB_APP_PRIVATE_KEY),
+    GITHUB_APP_INSTALLATION_ID: emptyToUndef(env.GITHUB_APP_INSTALLATION_ID),
+    GITHUB_APP_SLUG: emptyToUndef(env.GITHUB_APP_SLUG),
     LAB_DB_PATH: emptyToUndef(env.LAB_DB_PATH),
   };
 }

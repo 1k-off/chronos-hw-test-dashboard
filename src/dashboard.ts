@@ -200,11 +200,65 @@ export function renderLoginHtml(opts?: { error?: string; next?: string; demoPref
 </html>`;
 }
 
-export function renderDashboardHtml(campaigns: Campaign[]): string {
+export function renderGitHubAppSetupHtml(opts: {
+  formAction: string;
+  manifestJson: string;
+  alreadyConfigured?: boolean;
+  message?: string;
+}): string {
+  const note = opts.message ? `<p class="sub">${esc(opts.message)}</p>` : "";
+  const status = opts.alreadyConfigured
+    ? `<p class="sub ok">GitHub App credentials are already stored. You can recreate or reinstall below.</p>`
+    : `<p class="sub">Creates a private GitHub App with <code>actions:write</code> + <code>checks:write</code>, then installs it on the lab repo. No long-lived PAT in <code>.env</code>.</p>`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connect GitHub App · Chronos firmware lab</title>
+  <style>
+    ${sharedCss}
+    main { max-width: 36rem; margin: 0 auto; padding: 2rem 1.25rem; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.35rem;
+    }
+    h1 { margin: 0 0 .35rem; font-size: 1.35rem; }
+    .sub { margin: 0 0 1rem; color: var(--muted); font-size: .92rem; }
+    .ok { color: var(--ok); }
+    button {
+      background: #238636; border: 1px solid #2ea043; color: #fff; border-radius: 8px;
+      padding: .55rem .9rem; font: inherit; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <h1>Connect GitHub App</h1>
+      ${status}
+      ${note}
+      <form action="${esc(opts.formAction)}" method="post">
+        <input type="hidden" name="manifest" value="${esc(opts.manifestJson)}" />
+        <button type="submit">Register GitHub App on GitHub</button>
+      </form>
+      <p class="sub" style="margin-top:1rem"><a href="/">← Back to dashboard</a></p>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+export function renderDashboardHtml(
+  campaigns: Campaign[],
+  opts?: { githubAppConfigured?: boolean },
+): string {
   const body =
     campaigns.length === 0
       ? `<p class="empty">No campaigns yet. Campaigns appear only after CI / mock_supervise POSTs <code>/api/campaigns</code> (ingest) for a pipeline run.</p>`
       : campaigns.map(campaignCard).join("\n");
+  const ghLink = opts?.githubAppConfigured
+    ? `<a class="meta" href="/setup/github-app">GitHub App connected</a>`
+    : `<a class="meta" href="/setup/github-app">Connect GitHub App</a>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -223,6 +277,7 @@ export function renderDashboardHtml(campaigns: Campaign[]): string {
     header.top .titles { max-width: 52rem; }
     header.top h1 { margin: 0 0 .35rem; font-size: 1.6rem; letter-spacing: .02em; }
     header.top p { margin: 0; color: var(--muted); }
+    header.top .actions-top { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
     header.top form { margin: 0; }
     header.top button.logout {
       background: #21262d; color: var(--text); border: 1px solid var(--border);
@@ -264,9 +319,12 @@ export function renderDashboardHtml(campaigns: Campaign[]): string {
       <h1>Chronos firmware lab</h1>
       <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
     </div>
-    <form method="post" action="/auth/logout">
-      <button class="logout" type="submit">Sign out</button>
-    </form>
+    <div class="actions-top">
+      ${ghLink}
+      <form method="post" action="/auth/logout">
+        <button class="logout" type="submit">Sign out</button>
+      </form>
+    </div>
   </header>
   <main>${body}</main>
   <script>

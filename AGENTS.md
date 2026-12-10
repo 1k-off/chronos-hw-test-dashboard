@@ -11,7 +11,7 @@ Mocked Chronos firmware lab: GitHub Actions hardware-validation shape + Node HTT
 - **Actions → lab:** Hosted runners cannot hit `127.0.0.1`. Set Actions variable `LAB_BASE_URL=https://ctd.sandbox.ukad.dev` (no trailing slash) + secret `LAB_INGEST_TOKEN` matching the lab process. Proxy SSO must be off for CI; lab auth is API token only. Manual `pull:ingest` is **disabled** (script kept; `ALLOW_PULL_INGEST=1` only).
 - **API auth:** Every `/api/*` needs `LAB_INGEST_TOKEN` via `Authorization: Bearer …`, `X-API-Token`, `X-Lab-Token`, **or** signed-in `lab_auth` cookie. UI: unauthenticated users get `/login`; after sign-in the dashboard has no token field (cookie session). CI keeps using Bearer. `/health` stays open.
 - **Persistence:** SQLite at `LAB_DB_PATH` (compose volume `lab-sqlite` → `/data/lab.sqlite`); statuses survive restart
-- Ready: QA marks manuals PASS → **Ready** → `workflow_dispatch` `conclude-gate.yml` (may 502 without `GITHUB_TOKEN`)
-- Env: `LAB_INGEST_TOKEN` defaults to `demo-ingest-token`; optional `GITHUB_TOKEN`, `READY_SECRET`, `PORT` (8787), `PUBLIC_BASE_URL`
+- Ready: QA marks manuals PASS → **Ready** → `workflow_dispatch` `conclude-gate.yml` via **GitHub App** installation token (setup at `/setup/github-app`) or fallback `GITHUB_TOKEN`
+- Env: `LAB_INGEST_TOKEN` defaults to `demo-ingest-token`; optional GitHub App / `GITHUB_TOKEN`, `READY_SECRET`, `PORT` (8787), `PUBLIC_BASE_URL`
 - Metadata contract (docs only): `docs/firmware-metadata-contract.md`
 - Cloudflare Workers / wrangler path was dropped; do not reintroduce wrangler for the demo stand.

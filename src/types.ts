@@ -129,6 +129,12 @@ export interface Env {
   READY_SECRET?: string;
   /** Single API token for all /api/* (ingest, reads, manual QA, Ready). */
   LAB_INGEST_TOKEN?: string;
+  /** Optional classic PAT fallback when GitHub App is not configured. */
   GITHUB_TOKEN?: string;
+  /** GitHub App (preferred for Ready / check patch). */
+  GITHUB_APP_ID?: string;
+  GITHUB_APP_PRIVATE_KEY?: string;
+  GITHUB_APP_INSTALLATION_ID?: string;
+  GITHUB_APP_SLUG?: string;
   LAB_DB_PATH?: string;
 }

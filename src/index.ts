@@ -6,8 +6,25 @@ import {
   tokenMatches,
 } from "./auth.ts";
 import { loadHardwareValidation } from "./catalog.ts";
-import { renderDashboardHtml, renderLoginHtml, renderResultPage } from "./dashboard.ts";
+import {
+  renderDashboardHtml,
+  renderGitHubAppSetupHtml,
+  renderLoginHtml,
+  renderResultPage,
+} from "./dashboard.ts";
 import { dispatchConcludeWorkflow, patchCheckRun } from "./github.ts";
+import {
+  buildAppManifest,
+  consumeSetupState,
+  convertAppManifestCode,
+  githubAppInstallUrl,
+  githubAppManifestFormAction,
+  hasGitHubAppCredentials,
+  loadGitHubAppCredentials,
+  newSetupState,
+  resolveInstallationId,
+  saveGitHubAppCredentials,
+} from "./github-app.ts";
 import {
   getByBuildKey,
   getCampaign,
@@ -176,7 +193,86 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   if (pathname === "/" && request.method === "GET") {
     const denied = requireUiAuth(request, env, "/");
     if (denied) return denied;
-    return text(renderDashboardHtml(listCampaigns()));
+    return text(
+      renderDashboardHtml(listCampaigns(), {
+        githubAppConfigured: hasGitHubAppCredentials(env),
+      }),
+    );
+  }
+
+  if (pathname === "/setup/github-app" && request.method === "GET") {
+    const denied = requireUiAuth(request, env, pathname);
+    if (denied) return denied;
+    const state = newSetupState();
+    const publicBase = `${url.protocol}//${url.host}`;
+    const manifest = buildAppManifest(env, publicBase);
+    return text(
+      renderGitHubAppSetupHtml({
+        formAction: githubAppManifestFormAction(state),
+        manifestJson: JSON.stringify(manifest),
+        alreadyConfigured: hasGitHubAppCredentials(env),
+      }),
+    );
+  }
+
+  if (pathname === "/setup/github-app/callback" && request.method === "GET") {
+    const denied = requireUiAuth(request, env, pathname + url.search);
+    if (denied) return denied;
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    const publicBase = `${url.protocol}//${url.host}`;
+    if (!code) {
+      return text(
+        renderGitHubAppSetupHtml({
+          formAction: githubAppManifestFormAction(newSetupState()),
+          manifestJson: JSON.stringify(buildAppManifest(env, publicBase)),
+          message: "Missing code from GitHub App manifest callback.",
+        }),
+        400,
+      );
+    }
+    if (!consumeSetupState(state)) {
+      // State is single-use; still accept code (GitHub may open callback in another tab).
+      console.warn("[lab] GitHub App setup state mismatch — continuing with code conversion");
+    }
+    try {
+      const creds = await convertAppManifestCode(code);
+      saveGitHubAppCredentials({
+        ...creds,
+        owner: env.GITHUB_OWNER,
+        repo: env.GITHUB_REPO,
+      });
+      return redirect(githubAppInstallUrl(creds.slug));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return text(
+        renderGitHubAppSetupHtml({
+          formAction: githubAppManifestFormAction(newSetupState()),
+          manifestJson: JSON.stringify(buildAppManifest(env, publicBase)),
+          message,
+        }),
+        502,
+      );
+    }
+  }
+
+  if (pathname === "/setup/github-app/complete" && request.method === "GET") {
+    const denied = requireUiAuth(request, env, pathname + url.search);
+    if (denied) return denied;
+    const creds = loadGitHubAppCredentials(env);
+    if (!creds) {
+      return redirect("/setup/github-app");
+    }
+    const installationId = await resolveInstallationId(creds, env.GITHUB_OWNER, env.GITHUB_REPO);
+    if (installationId) {
+      saveGitHubAppCredentials({ ...creds, installationId });
+    }
+    return redirect("/");
+  }
+
+  // Unused webhook stub (manifest requires a URL; deliveries disabled).
+  if (pathname === "/github/webhook" && request.method === "POST") {
+    return json({ ok: true, ignored: true });
   }
 
   // All /api/* accept Bearer / X-API-Token / cookie session.

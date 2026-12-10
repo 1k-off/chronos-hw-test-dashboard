@@ -130,7 +130,8 @@ conclude-gate.yml
 | `LAB_DB_PATH` | `./data/lab.sqlite` / `/data/lab.sqlite` | SQLite file |
 | `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for ingest + API reads (`Bearer` / `X-API-Token` / `X-Lab-Token`) |
 | `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for API reads + manual updates / Ready / conclude |
-| `GITHUB_TOKEN` | *(optional)* | PAT for Ready → `workflow_dispatch` |
+| GitHub App | *(preferred)* | Connect at `/setup/github-app` (stores `data/github-app.json`) for Ready / check patch |
+| `GITHUB_TOKEN` | *(optional fallback)* | PAT if App not configured |
 | `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
 | `READY_SECRET` | *(falls back to LAB_INGEST_TOKEN)* | HMAC secret for `ready_proof` |
 | `DEMO_BUILD_KEY` | *(Actions variable)* | Optional CI `buildKey` override for Hardware Validation workflow only |

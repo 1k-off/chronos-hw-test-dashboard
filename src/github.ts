@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { resolveGitHubToken } from "./github-app.ts";
 import { renderSummaryMarkdown } from "./summary.ts";
 import type { Campaign, Env } from "./types.ts";
 
@@ -30,17 +31,25 @@ export function verifyReadyProof(env: Env, campaign: Campaign, proof: string): b
   }
 }
 
+async function requireGitHubApiToken(
+  env: Env,
+): Promise<{ token?: string; error?: string }> {
+  const token = await resolveGitHubToken(env);
+  if (token) return { token };
+  return {
+    error:
+      "GitHub auth not configured. Connect a GitHub App at /setup/github-app (recommended), or set GITHUB_TOKEN (PAT with workflow + repo) and restart the lab.",
+  };
+}
+
 export async function patchCheckRun(
   env: Env,
   campaign: Campaign,
   conclusion: "success" | "failure",
 ): Promise<{ ok: boolean; message: string; status?: number; body?: unknown }> {
-  if (!env.GITHUB_TOKEN) {
-    return {
-      ok: false,
-      message:
-        "GITHUB_TOKEN not set on the lab service. Set GITHUB_TOKEN (compose/.env), or use Ready → workflow_dispatch conclude-gate.yml.",
-    };
+  const auth = await requireGitHubApiToken(env);
+  if (!auth.token) {
+    return { ok: false, message: auth.error || "GitHub token missing" };
   }
   if (!campaign.checkRunId) {
     return {
@@ -74,7 +83,7 @@ export async function patchCheckRun(
   const url = `https://api.github.com/repos/${owner}/${repo}/check-runs/${campaign.checkRunId}`;
   const res = await fetch(url, {
     method: "PATCH",
-    headers: ghHeaders(env.GITHUB_TOKEN),
+    headers: ghHeaders(auth.token),
     body: JSON.stringify(payload),
   });
 
@@ -99,7 +108,7 @@ export async function patchCheckRun(
 
 /**
  * Dispatch conclude-gate.yml so Actions can re-verify lab statuses and PATCH the check-run.
- * Durable path: statuses live in lab SQLite; workflow fetches them (no git push of results).
+ * Uses GitHub App installation token when configured, else GITHUB_TOKEN.
  */
 export async function dispatchConcludeWorkflow(
   env: Env,
@@ -108,13 +117,13 @@ export async function dispatchConcludeWorkflow(
   const workflow = env.CONCLUDE_WORKFLOW || "conclude-gate.yml";
   const proof = makeReadyProof(env, campaign);
 
-  if (!env.GITHUB_TOKEN) {
+  const auth = await requireGitHubApiToken(env);
+  if (!auth.token) {
     return {
       ok: false,
       workflow,
       proof,
-      message:
-        "GITHUB_TOKEN not set — cannot workflow_dispatch. Statuses are persisted in SQLite; set GITHUB_TOKEN (actions:write + checks:write) and click Ready again, or run conclude-gate.yml manually.",
+      message: auth.error || "GitHub token missing",
     };
   }
 
@@ -135,7 +144,7 @@ export async function dispatchConcludeWorkflow(
 
   const res = await fetch(url, {
     method: "POST",
-    headers: ghHeaders(env.GITHUB_TOKEN),
+    headers: ghHeaders(auth.token),
     body: JSON.stringify(payload),
   });
 
@@ -149,7 +158,6 @@ export async function dispatchConcludeWorkflow(
     }
   }
 
-  // workflow_dispatch returns 204 No Content on success
   if (res.status === 204 || res.ok) {
     return {
       ok: true,
