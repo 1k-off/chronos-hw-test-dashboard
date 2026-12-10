@@ -123,12 +123,12 @@ if (values["lab-base-url"]) {
   } catch (err) {
     console.warn(`Lab ingest skipped: ${err.message}`);
     console.warn(
-      "GitHub-hosted runners cannot reach 127.0.0.1 on your PC. Set a public LAB_BASE_URL (e.g. cloudflared tunnel) or run: node scripts/pull-and-ingest.mjs --run-id <id>",
+      "GitHub-hosted runners cannot reach 127.0.0.1 on your PC. Set LAB_BASE_URL (e.g. https://ctd.sandbox.ukad.dev) + LAB_INGEST_TOKEN, or run: node scripts/pull-and-ingest.mjs --run-id <id>",
     );
   }
 } else {
   console.warn(
-    "Lab ingest skipped: --lab-base-url empty (CI: set Actions variable LAB_BASE_URL to a publicly reachable lab URL). Artifact still has ingest-payload.json — pull with scripts/pull-and-ingest.mjs",
+    "Lab ingest skipped: --lab-base-url empty (CI: set Actions variable LAB_BASE_URL=https://ctd.sandbox.ukad.dev and secret LAB_INGEST_TOKEN). Artifact still has ingest-payload.json — pull with scripts/pull-and-ingest.mjs",
   );
 }
 

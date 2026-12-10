@@ -29,10 +29,15 @@ function text(body: string, status = 200, type = "text/plain; charset=utf-8"): R
   });
 }
 
-function bearer(req: Request): string | null {
+/** Accept Authorization: Bearer, X-API-Token, or X-Lab-Token. */
+function apiToken(req: Request): string | null {
   const h = req.headers.get("authorization") || "";
   const m = /^Bearer\s+(.+)$/i.exec(h);
-  return m ? m[1].trim() : req.headers.get("x-lab-token");
+  if (m) return m[1].trim();
+  const xApi = req.headers.get("x-api-token")?.trim();
+  if (xApi) return xApi;
+  const xLab = req.headers.get("x-lab-token")?.trim();
+  return xLab || null;
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -42,18 +47,38 @@ function timingSafeEqual(a: string, b: string): boolean {
   return out === 0;
 }
 
-function requireToken(req: Request, expected: string | undefined, label: string): Response | null {
-  if (!expected) {
+function tokenMatches(got: string | null, expected: string | undefined): boolean {
+  return Boolean(got && expected && timingSafeEqual(got, expected));
+}
+
+function unauthorized(error: string, message: string): Response {
+  return json({ error, message }, 401);
+}
+
+/** Any configured lab API token (ingest or QA) — used for all /api/* reads. */
+function requireAnyApiToken(req: Request, env: Env): Response | null {
+  const got = apiToken(req);
+  if (tokenMatches(got, env.LAB_INGEST_TOKEN) || tokenMatches(got, env.LAB_QA_TOKEN)) {
     return null;
   }
-  const got = bearer(req);
-  if (!got || !timingSafeEqual(got, expected)) {
-    return json(
-      {
-        error: `${label} required`,
-        message: `Send Authorization: Bearer <${label}> (local demo: demo-qa-token / demo-ingest-token).`,
-      },
-      401,
+  return unauthorized(
+    "API token required",
+    "Send Authorization: Bearer <LAB_INGEST_TOKEN|LAB_QA_TOKEN>, X-API-Token, or X-Lab-Token (local demo: demo-ingest-token / demo-qa-token).",
+  );
+}
+
+function requireToken(req: Request, expected: string | undefined, label: string): Response | null {
+  if (!expected) {
+    return unauthorized(
+      `${label} required`,
+      `Send Authorization: Bearer <${label}>, X-API-Token, or X-Lab-Token (local demo: demo-qa-token / demo-ingest-token).`,
+    );
+  }
+  const got = apiToken(req);
+  if (!tokenMatches(got, expected)) {
+    return unauthorized(
+      `${label} required`,
+      `Send Authorization: Bearer <${label}>, X-API-Token, or X-Lab-Token (local demo: demo-qa-token / demo-ingest-token).`,
     );
   }
   return null;
@@ -77,7 +102,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       headers: {
         "access-control-allow-origin": "*",
         "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
-        "access-control-allow-headers": "authorization,content-type,x-lab-token",
+        "access-control-allow-headers": "authorization,content-type,x-api-token,x-lab-token",
       },
     });
   }
@@ -85,6 +110,13 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   if (pathname === "/" && request.method === "GET") {
     const demoQaPrefill = env.LAB_QA_TOKEN === "demo-qa-token" ? "demo-qa-token" : undefined;
     return text(renderDashboardHtml(listCampaigns(), demoQaPrefill), 200, "text/html; charset=utf-8");
+  }
+
+  // All /api/* require a lab API token once SSO is off on the public URL.
+  // Role-specific routes below still require LAB_INGEST_TOKEN or LAB_QA_TOKEN.
+  if (pathname.startsWith("/api/")) {
+    const denied = requireAnyApiToken(request, env);
+    if (denied) return denied;
   }
 
   if ((pathname === "/api/catalog" || pathname === "/api/hardware-validation") && request.method === "GET") {

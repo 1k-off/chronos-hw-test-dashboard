@@ -69,9 +69,12 @@ jobs:
             echo "::error::LAB_BASE_URL unset — cannot fetch campaign statuses from lab"
             exit 1
           fi
+          if [ -z "${LAB_QA_TOKEN:-}" ]; then
+            echo "::error::LAB_QA_TOKEN unset — lab /api/* requires Authorization: Bearer <LAB_QA_TOKEN>"
+            exit 1
+          fi
           REF="${CAMPAIGN_ID}"
-          AUTH=()
-          if [ -n "${LAB_QA_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${LAB_QA_TOKEN}"); fi
+          AUTH=(-H "Authorization: Bearer ${LAB_QA_TOKEN}")
           curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}" -o /tmp/campaign.json
           python3 - <<'PY'
           import json, os, pathlib, sys

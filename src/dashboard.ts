@@ -211,8 +211,7 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
     <div class="token-bar">
       <label for="qaToken">QA token</label>
       <input id="qaToken" type="password" value="${qaValue}" placeholder="${qaPlaceholder}" autocomplete="off" />
-      <a href="/api/campaigns">JSON API</a>
-      <a href="/api/hardware-validation">catalog</a>
+      <span class="meta">API needs Bearer / X-API-Token</span>
     </div>
   </header>
   <main>${body}</main>
