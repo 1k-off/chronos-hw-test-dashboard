@@ -51,7 +51,7 @@ jobs:
         id: verify
         env:
           LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
-          LAB_QA_TOKEN: ${{ secrets.LAB_QA_TOKEN }}
+          LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
           CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
           BUILD_KEY: ${{ inputs.build_key }}
           INPUT_CHECK_ID: ${{ inputs.check_run_id }}
@@ -69,12 +69,12 @@ jobs:
             echo "::error::LAB_BASE_URL unset — cannot fetch campaign statuses from lab"
             exit 1
           fi
-          if [ -z "${LAB_QA_TOKEN:-}" ]; then
-            echo "::error::LAB_QA_TOKEN unset — lab /api/* requires Authorization: Bearer <LAB_QA_TOKEN>"
+          if [ -z "${LAB_INGEST_TOKEN:-}" ]; then
+            echo "::error::LAB_INGEST_TOKEN unset — lab /api/* requires Authorization: Bearer <LAB_INGEST_TOKEN>"
             exit 1
           fi
           REF="${CAMPAIGN_ID}"
-          AUTH=(-H "Authorization: Bearer ${LAB_QA_TOKEN}")
+          AUTH=(-H "Authorization: Bearer ${LAB_INGEST_TOKEN}")
           curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}" -o /tmp/campaign.json
           python3 - <<'PY'
           import json, os, pathlib, sys

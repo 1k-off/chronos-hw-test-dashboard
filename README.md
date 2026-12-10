@@ -16,7 +16,7 @@ podman compose up --build
 # or: docker compose up --build
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787). The dashboard stays empty until CI (or local `mock_supervise`) **ingests** a pipeline run. The QA token field is prefilled with `demo-qa-token` for local demos.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787). The dashboard stays empty until CI (or local `mock_supervise`) **ingests** a pipeline run. The API token field is prefilled with `demo-ingest-token` for local demos.
 
 SQLite is stored on the `lab-sqlite` volume (`LAB_DB_PATH=/data/lab.sqlite`). It holds a **copy of test statuses for ingested campaigns only** — catalog/tests stay in the repo. Statuses **survive container restarts**.
 
@@ -32,16 +32,16 @@ npm run build && npm start
 
 | Action | How |
 | --- | --- |
-| List campaigns | `GET /api/campaigns` + ingest **or** QA token |
-| Hardware-validation files | `GET /api/hardware-validation` (alias `/api/catalog`) + ingest **or** QA token |
+| List campaigns | `GET /api/campaigns` + `LAB_INGEST_TOKEN` |
+| Hardware-validation files | `GET /api/hardware-validation` (alias `/api/catalog`) + `LAB_INGEST_TOKEN` |
 | Ingest CI results | `POST /api/campaigns` + `Authorization: Bearer $LAB_INGEST_TOKEN` (or `X-API-Token` / `X-Lab-Token`) |
-| Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + `Authorization: Bearer $LAB_QA_TOKEN` |
+| Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + `Authorization: Bearer $LAB_INGEST_TOKEN` |
 | Ready (dispatch conclude) | `POST /api/campaigns/:id/ready` + QA bearer |
 | Result page (Studio-ready URL) | `/results/esp_node_s%2F1.5.0.demo` (HTML, no API token) |
-| Annotation JSON | `/api/campaigns/:id/annotation` + ingest **or** QA token |
+| Annotation JSON | `/api/campaigns/:id/annotation` + `LAB_INGEST_TOKEN` |
 | Conclude (alias of Ready + optional direct check patch) | `POST /api/campaigns/:id/conclude` + QA bearer |
 
-Unauthenticated `/api/*` returns **401 JSON** (not HTML). Dashboard HTML `/` stays open; QA actions use the token field (Bearer).
+Unauthenticated `/api/*` returns **401 JSON** (not HTML). Dashboard HTML `/` stays open; API actions use the token field (Bearer `LAB_INGEST_TOKEN`).
 
 Generate a local summary artifact without the lab service:
 
@@ -108,7 +108,7 @@ QA dashboard
 
 Lab service Ready handler
   → requires gate=passed
-  → HMAC ready_proof (READY_SECRET or LAB_QA_TOKEN)
+  → HMAC ready_proof (READY_SECRET or LAB_INGEST_TOKEN)
   → GitHub API workflow_dispatch on conclude-gate.yml
        inputs: lab_campaign_id, check_run_id, build_key, head_sha, ready_proof
   → persists readyAt + readyDispatch in SQLite
@@ -129,10 +129,10 @@ conclude-gate.yml
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries |
 | `LAB_DB_PATH` | `./data/lab.sqlite` / `/data/lab.sqlite` | SQLite file |
 | `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for ingest + API reads (`Bearer` / `X-API-Token` / `X-Lab-Token`) |
-| `LAB_QA_TOKEN` | `demo-qa-token` | Token for API reads + manual updates / Ready / conclude |
+| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for API reads + manual updates / Ready / conclude |
 | `GITHUB_TOKEN` | *(optional)* | PAT for Ready → `workflow_dispatch` |
 | `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
-| `READY_SECRET` | *(falls back to QA token)* | HMAC secret for `ready_proof` |
+| `READY_SECRET` | *(falls back to LAB_INGEST_TOKEN)* | HMAC secret for `ready_proof` |
 | `DEMO_BUILD_KEY` | *(Actions variable)* | Optional CI `buildKey` override for Hardware Validation workflow only |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | GitHub target |
 
@@ -167,23 +167,23 @@ Fake Studio `buildKey` used by the demo workflow: `esp_node_s/1.5.0.demo`. Lab n
 
 **Hosted GitHub Actions cannot reach `http://127.0.0.1:8787` on your PC.** If `LAB_BASE_URL` is unset or points at localhost, the hardware job still builds artifacts and fails the gate for pending manuals, but the dashboard stays empty until something POSTs ingest.
 
-Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `Authorization: Bearer $LAB_INGEST_TOKEN` on ingest; conclude-gate sends `Authorization: Bearer $LAB_QA_TOKEN` on reads.
+Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `Authorization: Bearer $LAB_INGEST_TOKEN` on ingest; conclude-gate sends `Authorization: Bearer $LAB_INGEST_TOKEN` on reads.
 
 | Type | Name | Purpose |
 | --- | --- | --- |
 | Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` (match lab env; local demo `demo-ingest-token`) |
-| Secret | `LAB_QA_TOKEN` | Bearer for conclude-gate lab verify + QA mutations (match lab; local demo `demo-qa-token`) |
+| Secret | `LAB_INGEST_TOKEN` | Bearer for conclude-gate lab verify + QA mutations (match lab; local demo `demo-ingest-token`) |
 | Variable | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash — `https://ctd.sandbox.ukad.dev` |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
 
 #### Option A — public reverse proxy (live CI ingest)
 
-1. Keep the lab running locally (`podman compose up` / `npm run dev` / `npm start` on port 8787) with `LAB_INGEST_TOKEN` / `LAB_QA_TOKEN` set (defaults in `.env.example`).
+1. Keep the lab running locally (`podman compose up` / `npm run dev` / `npm start` on port 8787) with `LAB_INGEST_TOKEN` set (default in `.env.example`).
 2. Expose it at `https://ctd.sandbox.ukad.dev` (user reverse proxy). **Turn off SSO** on that host so Actions reaches the lab; the lab enforces tokens on `/api/*`.
 3. Repo → Settings → Secrets and variables → Actions:
    - Variable `LAB_BASE_URL` = `https://ctd.sandbox.ukad.dev` (no trailing slash; workflows strip `/` if present)
    - Secret `LAB_INGEST_TOKEN` = same value as lab `LAB_INGEST_TOKEN` (demo: `demo-ingest-token`)
-   - Secret `LAB_QA_TOKEN` = same value as lab `LAB_QA_TOKEN` (demo: `demo-qa-token`)
+   - Secret `LAB_INGEST_TOKEN` = same value as lab `LAB_INGEST_TOKEN` (demo: `demo-ingest-token`)
 4. Re-run **Hardware Validation**. The hardware job should log `Ingested into lab at …` and the dashboard lists the campaign with red/pending required manuals.
 
 #### Option B — artifact pull (no public URL)
@@ -223,15 +223,15 @@ node scripts/mock_supervise.mjs \
   --lab-token demo-ingest-token
 # manuals pending → gate=manuals_pending
 CID=$(curl -s -H "Authorization: Bearer demo-ingest-token" http://127.0.0.1:8787/api/campaigns | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).campaigns[0].id))")
-curl -s -X PATCH -H "Authorization: Bearer demo-qa-token" -H "content-type: application/json" \
+curl -s -X PATCH -H "Authorization: Bearer demo-ingest-token" -H "content-type: application/json" \
   -d '{"status":"PASS"}' "http://127.0.0.1:8787/api/campaigns/$CID/manual/visual-led"
-curl -s -X PATCH -H "Authorization: Bearer demo-qa-token" -H "content-type: application/json" \
+curl -s -X PATCH -H "Authorization: Bearer demo-ingest-token" -H "content-type: application/json" \
   -d '{"status":"PASS"}' "http://127.0.0.1:8787/api/campaigns/$CID/manual/button-reset"
 # Ready may 502 without GITHUB_TOKEN — SQLite still stores readyAt
-curl -s -o /tmp/ready.json -w "%{http_code}" -X POST -H "Authorization: Bearer demo-qa-token" \
+curl -s -o /tmp/ready.json -w "%{http_code}" -X POST -H "Authorization: Bearer demo-ingest-token" \
   -H "content-type: application/json" -d '{}' "http://127.0.0.1:8787/api/campaigns/$CID/ready"
 podman compose restart lab
-curl -s -H "X-API-Token: demo-qa-token" "http://127.0.0.1:8787/api/campaigns/$CID"   # same manuals + readyAt
+curl -s -H "X-API-Token: demo-ingest-token" "http://127.0.0.1:8787/api/campaigns/$CID"   # same manuals + readyAt
 ```
 
 ## Firmware metadata (docs only)

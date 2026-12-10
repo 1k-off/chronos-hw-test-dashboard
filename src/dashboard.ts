@@ -125,14 +125,14 @@ function campaignCard(c: Campaign): string {
   </article>`;
 }
 
-/** @param demoQaPrefill when set to the known demo token, prefill the QA input for local demos */
-export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: string): string {
+/** @param demoTokenPrefill when set to the known demo token, prefill the API token input for local demos */
+export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: string): string {
   const body =
     campaigns.length === 0
       ? `<p class="empty">No campaigns yet. Campaigns appear only after CI / mock_supervise POSTs <code>/api/campaigns</code> (ingest) for a pipeline run.</p>`
       : campaigns.map(campaignCard).join("\n");
-  const qaValue = demoQaPrefill ? esc(demoQaPrefill) : "";
-  const qaPlaceholder = demoQaPrefill ? esc(demoQaPrefill) : "LAB_QA_TOKEN";
+  const tokenValue = demoTokenPrefill ? esc(demoTokenPrefill) : "";
+  const tokenPlaceholder = demoTokenPrefill ? esc(demoTokenPrefill) : "LAB_INGEST_TOKEN";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -209,18 +209,18 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
     <h1>Chronos firmware lab</h1>
     <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
     <div class="token-bar">
-      <label for="qaToken">QA token</label>
-      <input id="qaToken" type="password" value="${qaValue}" placeholder="${qaPlaceholder}" autocomplete="off" />
-      <span class="meta">API needs Bearer / X-API-Token</span>
+      <label for="apiToken">API token</label>
+      <input id="apiToken" type="password" value="${tokenValue}" placeholder="${tokenPlaceholder}" autocomplete="off" />
+      <span class="meta">Bearer / X-API-Token = LAB_INGEST_TOKEN</span>
     </div>
   </header>
   <main>${body}</main>
   <script>
-    const tokenEl = document.getElementById('qaToken');
-    const saved = localStorage.getItem('labQaToken');
+    const tokenEl = document.getElementById('apiToken');
+    const saved = localStorage.getItem('labApiToken') || localStorage.getItem('labQaToken');
     if (saved) tokenEl.value = saved;
-    else if (tokenEl.value) localStorage.setItem('labQaToken', tokenEl.value);
-    tokenEl.addEventListener('change', () => localStorage.setItem('labQaToken', tokenEl.value));
+    else if (tokenEl.value) localStorage.setItem('labApiToken', tokenEl.value);
+    tokenEl.addEventListener('change', () => localStorage.setItem('labApiToken', tokenEl.value));
 
     async function api(path, opts = {}) {
       const headers = Object.assign({ 'content-type': 'application/json' }, opts.headers || {});

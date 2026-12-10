@@ -8,7 +8,6 @@ services:
       PORT: "8787"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:8787}"
       LAB_INGEST_TOKEN: "${LAB_INGEST_TOKEN:-demo-ingest-token}"
-      LAB_QA_TOKEN: "${LAB_QA_TOKEN:-demo-qa-token}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       GITHUB_OWNER: "${GITHUB_OWNER:-1k-off}"
       GITHUB_REPO: "${GITHUB_REPO:-chronos-hw-test-dashboard}"

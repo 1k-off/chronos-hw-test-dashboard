@@ -125,10 +125,10 @@ export interface Env {
   CHECK_NAME: string;
   /** workflow file to dispatch on Ready (default conclude-gate.yml). */
   CONCLUDE_WORKFLOW: string;
-  /** Shared secret / proof material for Ready → conclude-gate (defaults to LAB_QA_TOKEN). */
+  /** Shared secret / proof material for Ready → conclude-gate (defaults to LAB_INGEST_TOKEN). */
   READY_SECRET?: string;
+  /** Single API token for all /api/* (ingest, reads, manual QA, Ready). */
   LAB_INGEST_TOKEN?: string;
-  LAB_QA_TOKEN?: string;
   GITHUB_TOKEN?: string;
   LAB_DB_PATH?: string;
 }

@@ -14,7 +14,7 @@ function ghHeaders(token: string): Record<string, string> {
 
 /** HMAC proof that Ready was requested for this campaign while gate=passed. */
 export function makeReadyProof(env: Env, campaign: Campaign): string {
-  const secret = env.READY_SECRET || env.LAB_QA_TOKEN || "demo-ready-secret";
+  const secret = env.READY_SECRET || env.LAB_INGEST_TOKEN || "demo-ready-secret";
   const payload = `${campaign.id}:${campaign.buildKey}:${campaign.checkRunId ?? ""}:${campaign.updatedAt}`;
   return createHmac("sha256", secret).update(payload).digest("hex");
 }
