@@ -1,0 +1,8 @@
+{
+  "releaseVersion": "1.4.20.8315deb",
+  "candidateVersion": "1.5.0.demo",
+  "buildKey": "esp_node_s/1.5.0.demo",
+  "hardwareProfile": "esp32s3_spectre_node",
+  "securityProfile": "unsigned",
+  "scope": "hardware_campaign"
+}

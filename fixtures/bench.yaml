@@ -1,11 +1,18 @@
-# Mock bench description (not used by real MQTT). Mirrors SPECTRE bench shape for docs/demo.
-broker:
-  host: mock-mqtt.local
+# Deprecated path — SPECTRE layout lives at:
+#   .github/hardware-validation/bench.yaml
+# Kept as a pointer for older docs/links.
+schema_version: 1
+server:
+  host: mqtt.mock.local
   port: 1883
+  transport: mqtt
+  username: ${MQTT_USERNAME}
+  password: ${MQTT_PASSWORD}
+  dedicated: true
+  firmware_tunnel: true
 devices:
-  - id: "158812474185272"
-  - id: "158812474185248"
-  - id: "158812474185176"
-  - id: "158812474185204"
-  - id: "158812474185188"
-notes: Demo only — hardware job never connects.
+  - "158812474185272"
+  - "158812474185204"
+  - "158812474185188"
+  - "158812474185248"
+  - "158812474185176"

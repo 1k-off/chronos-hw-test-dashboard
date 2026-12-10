@@ -1,6 +1,6 @@
 {
   "name": "chronos-hw-test-dashboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Mocked Chronos firmware hardware-validation lab + QA dashboard (demo)",
   "type": "module",
@@ -9,13 +9,17 @@
     "dev": "node --watch --experimental-strip-types src/server.ts",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "mock:summary": "node scripts/generate-mock-campaign.mjs"
+    "mock:summary": "node scripts/mock_supervise.mjs --config .github/hardware-validation/bench.yaml --suite remote --output build/validation-ci",
+    "mock:supervise": "node scripts/mock_supervise.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }

@@ -6,28 +6,55 @@ import {
   demoFirmwareRows,
   demoPhases,
 } from "./fixtures.js";
+import { getDb } from "./db.js";
 import { annotationFor, recomputeOverall } from "./summary.js";
 import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types.js";
-
-/** Process-local campaign store (demo). Resets when the Node process restarts. */
-const campaigns = new Map<string, Campaign>();
-const byBuildKey = new Map<string, string>();
 
 function uid(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
 
+function rowToCampaign(payload: string): Campaign {
+  return JSON.parse(payload) as Campaign;
+}
+
+function persist(campaign: Campaign): void {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO campaigns (id, build_key, payload, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       build_key = excluded.build_key,
+       payload = excluded.payload,
+       updated_at = excluded.updated_at`,
+  ).run(
+    campaign.id,
+    campaign.buildKey,
+    JSON.stringify(campaign),
+    campaign.createdAt,
+    campaign.updatedAt,
+  );
+}
+
 export function listCampaigns(): Campaign[] {
-  return [...campaigns.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const rows = getDb()
+    .prepare(`SELECT payload FROM campaigns ORDER BY updated_at DESC`)
+    .all() as Array<{ payload: string }>;
+  return rows.map((r) => rowToCampaign(r.payload));
 }
 
 export function getCampaign(id: string): Campaign | undefined {
-  return campaigns.get(id);
+  const row = getDb()
+    .prepare(`SELECT payload FROM campaigns WHERE id = ?`)
+    .get(id) as { payload: string } | undefined;
+  return row ? rowToCampaign(row.payload) : undefined;
 }
 
 export function getByBuildKey(buildKey: string): Campaign | undefined {
-  const id = byBuildKey.get(buildKey);
-  return id ? campaigns.get(id) : undefined;
+  const row = getDb()
+    .prepare(`SELECT payload FROM campaigns WHERE build_key = ?`)
+    .get(buildKey) as { payload: string } | undefined;
+  return row ? rowToCampaign(row.payload) : undefined;
 }
 
 export function resultUrlFor(env: Env, buildKey: string): string {
@@ -80,20 +107,19 @@ export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
     phases,
     firmware,
     autoTests,
-    manualTests: existing
-      ? mergeManuals(existing.manualTests, manualTests)
-      : manualTests,
+    manualTests: existing ? mergeManuals(existing.manualTests, manualTests) : manualTests,
     autoOverall: payload.autoOverall ?? "PASS",
     overall: "pending",
     gate: "open",
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
+    readyAt: existing?.readyAt,
+    readyDispatch: existing?.readyDispatch,
   };
 
   recomputeOverall(campaign);
   campaign.annotation = annotationFor(campaign);
-  campaigns.set(id, campaign);
-  byBuildKey.set(buildKey, id);
+  persist(campaign);
   return campaign;
 }
 
@@ -117,7 +143,7 @@ export function updateManual(
   updatedBy = "qa",
   details?: string,
 ): Campaign | undefined {
-  const c = campaigns.get(id);
+  const c = getCampaign(id);
   if (!c) return undefined;
   const test = c.manualTests.find((t) => t.id === testId || t.name === testId);
   if (!test) return undefined;
@@ -126,7 +152,27 @@ export function updateManual(
   test.updatedAt = new Date().toISOString();
   if (details !== undefined) test.details = details;
   c.updatedAt = test.updatedAt;
+  // Clearing manuals after Ready should allow a new Ready cycle.
+  if (status !== "PASS") {
+    c.readyAt = undefined;
+    c.readyDispatch = undefined;
+  }
   recomputeOverall(c);
+  persist(c);
+  return c;
+}
+
+export function markReady(
+  id: string,
+  dispatch?: Campaign["readyDispatch"],
+): Campaign | undefined {
+  const c = getCampaign(id);
+  if (!c) return undefined;
+  c.readyAt = new Date().toISOString();
+  c.updatedAt = c.readyAt;
+  if (dispatch) c.readyDispatch = dispatch;
+  recomputeOverall(c);
+  persist(c);
   return c;
 }
 

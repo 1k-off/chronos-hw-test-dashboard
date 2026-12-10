@@ -2,11 +2,11 @@
 
 **Mocked** Chronos firmware hardware-validation lab + QA dashboard.
 
-Mirrors the SPECTRE `hardware-validation` shape (select → hardware → report, `hardware-validation-gate` check, SPECTRE-like `summary.md`) with **no real devices**. Required manual tests live in a small Node HTTP lab service; unfinished manuals keep the gate at **failure** until QA marks them PASS and a conclude path runs.
+Mirrors the SPECTRE `hardware-validation` shape (select → hardware → report, `hardware-validation-gate` check, SPECTRE-like `summary.md`) with **no real devices**. Required manual tests live in a Node HTTP lab service backed by **SQLite**; unfinished manuals keep the gate at **failure** until QA marks them PASS and clicks **Ready**.
 
 Intended GitHub remote: [`1k-off/chronos-hw-test-dashboard`](https://github.com/1k-off/chronos-hw-test-dashboard) (private preferred).
 
-> **Note:** The Cloudflare Workers / wrangler path was dropped. Run with **Podman/Docker** (preferred) or plain Node.
+> **Note:** The Cloudflare Workers / wrangler path was dropped. Run with **Podman/Docker** (preferred) or plain Node ≥22.5 (`node:sqlite`).
 
 ## Quick start (Podman / Docker)
 
@@ -18,6 +18,8 @@ podman compose up --build
 
 Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**. The QA token field is prefilled with `demo-qa-token` for local demos.
 
+SQLite is stored on the `lab-sqlite` volume (`LAB_DB_PATH=/data/lab.sqlite`). Campaigns and manual statuses **survive container restarts**.
+
 ## Quick start (Node, no container)
 
 ```bash
@@ -25,51 +27,128 @@ npm install
 cp .env.example .env   # recommended; server also defaults demo tokens if unset
 npm run build && npm start
 # or iterative: npm run dev
+# DB file: ./data/lab.sqlite
 ```
 
 | Action | How |
 | --- | --- |
 | List campaigns | `GET /api/campaigns` |
+| Hardware-validation files | `GET /api/hardware-validation` (alias `/api/catalog`) |
 | Ingest CI results | `POST /api/campaigns` + `Authorization: Bearer $LAB_INGEST_TOKEN` |
 | Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + `Authorization: Bearer $LAB_QA_TOKEN` |
+| Ready (dispatch conclude) | `POST /api/campaigns/:id/ready` + QA bearer |
 | Result page (Studio-ready URL) | `/results/esp_node_s%2F1.5.0.demo` |
 | Annotation JSON | `/api/campaigns/:id/annotation` |
-| Conclude Checks API | `POST /api/campaigns/:id/conclude` (needs `GITHUB_TOKEN` + `checkRunId`) |
+| Conclude (alias of Ready + optional direct check patch) | `POST /api/campaigns/:id/conclude` |
 
 Generate a local summary artifact without the lab service:
 
 ```bash
 npm run mock:summary
 # → build/validation-ci/{summary.md,report.json,annotation.json}
+# Uses .github/hardware-validation/
 ```
+
+## Hardware validation files (SPECTRE layout)
+
+Per SPECTRE: **no checked-in automatic test-name YAML** in the product repo.
+
+```text
+.github/hardware-validation/
+  bench.yaml       # schema_version:1 + server + devices only
+  runner.json      # pin to Chronos-Samples/firmware-validation@commit (demo uses mock CLI)
+
+mock_validation/                 # stub chronos_validation plan + policy
+scripts/mock_supervise.mjs       # same contract as: python -m chronos_validation supervise
+lab/manual-qa.json               # demo-only manual QA (not a SPECTRE file)
+```
+
+CI runs:
+
+```bash
+node scripts/mock_supervise.mjs \
+  --config .github/hardware-validation/bench.yaml \
+  --suite remote \
+  --output build/validation-ci
+```
+
+That writes `summary.md` + `report.json` (schema **2**) with `results[].name/stage/status` matching firmware-validation `Report` stages (`provisioning`, `tests`, `configuration_restoration`, `firmware_restoration`). Manual rows come from `lab/manual-qa.json` for the lab gate only.
+
+## SQLite schema
+
+Single table (campaign document stored as JSON for demo flexibility):
+
+```sql
+CREATE TABLE campaigns (
+  id TEXT PRIMARY KEY NOT NULL,
+  build_key TEXT NOT NULL UNIQUE,
+  payload TEXT NOT NULL,          -- full Campaign JSON (autos, manuals, gate, readyAt, …)
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+```
+
+Engine: Node built-in `node:sqlite` (`DatabaseSync`). Path: `LAB_DB_PATH` (compose: `/data/lab.sqlite` on volume `lab-sqlite`).
+
+## Ready → GitHub mechanism
+
+Statuses are **not** pushed into git. Durable flow:
+
+```text
+CI hardware-validation.yml
+  → mocked autos from tests/catalog.json (PASS)
+  → POST /api/campaigns (ingest full list + pending manuals)
+  → report job fails / check conclusion=failure while required manuals pending
+
+QA dashboard
+  → PATCH manuals to PASS (SQLite)
+  → click Ready → POST /api/campaigns/:id/ready
+
+Lab service Ready handler
+  → requires gate=passed
+  → HMAC ready_proof (READY_SECRET or LAB_QA_TOKEN)
+  → GitHub API workflow_dispatch on conclude-gate.yml
+       inputs: lab_campaign_id, check_run_id, build_key, head_sha, ready_proof
+  → persists readyAt + readyDispatch in SQLite
+  → without GITHUB_TOKEN returns HTTP 502 (path still implemented; data kept)
+
+conclude-gate.yml
+  → GET lab /api/campaigns/:id (verify required manuals PASS + gate)
+  → PATCH check-run → success (uses checkRunId from input or lab payload)
+```
+
+`GITHUB_TOKEN` on the lab needs `actions:write` (dispatch) and optionally `checks:write` if you also call `/conclude` with direct patch. In Actions, `github.token` with `checks:write` is enough for the conclude job.
 
 ## Environment
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `8787` | Listen port |
-| `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries (`LAB_PUBLIC_BASE_URL` also accepted) |
-| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Bearer for `POST /api/campaigns` (compose / `.env.example` / server default) |
-| `LAB_QA_TOKEN` | `demo-qa-token` | Bearer for manual updates / conclude (same defaults; required on those routes when set) |
-| `GITHUB_TOKEN` | *(optional)* | PAT with `checks:write` for conclude-from-service |
+| `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries |
+| `LAB_DB_PATH` | `./data/lab.sqlite` / `/data/lab.sqlite` | SQLite file |
+| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Bearer for `POST /api/campaigns` |
+| `LAB_QA_TOKEN` | `demo-qa-token` | Bearer for manual updates / Ready |
+| `GITHUB_TOKEN` | *(optional)* | PAT for Ready → `workflow_dispatch` |
+| `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
+| `READY_SECRET` | *(falls back to QA token)* | HMAC secret for `ready_proof` |
 | `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Seed build key |
-| `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | Checks API target |
+| `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | GitHub target |
 
 ## Demo flow
 
 ```text
 CI (Hardware Validation)
   select  → create check hardware-validation-gate (in_progress)
-  hardware → mock auto tests, write summary.md + artifact, POST lab ingest
+  hardware → catalog autos, write summary.md + artifact, POST lab ingest
   report  → PATCH check conclusion=failure while required manuals pending
             (workflow step also exits non-zero)
 
 QA dashboard
-  mark required manuals PASS
+  mark required manuals PASS (persisted in SQLite)
+  click Ready → dispatch Conclude Gate
 
-Conclude
-  workflow_dispatch Conclude Gate  — or —  POST /api/campaigns/:id/conclude
-  → PATCH check conclusion=success
+Conclude Gate
+  fetch campaign from lab → PATCH check conclusion=success
 ```
 
 Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`.
@@ -78,19 +157,36 @@ Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`.
 
 | Workflow | Role |
 | --- | --- |
-| `.github/workflows/hardware-validation.yml` | Mocked select → hardware → report + gate |
-| `.github/workflows/conclude-gate.yml` | Manual conclude after manuals PASS |
+| `.github/workflows/hardware-validation.yml` | Mocked select → hardware (catalog) → report + gate |
+| `.github/workflows/conclude-gate.yml` | Ready / workflow_dispatch: verify lab → patch check success |
 
 ### Secrets / variables (after a public lab URL exists)
 
 | Type | Name | Purpose |
 | --- | --- | --- |
 | Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` |
-| Secret | `LAB_QA_TOKEN` | Optional lab verify from conclude-gate |
+| Secret | `LAB_QA_TOKEN` | Lab verify from conclude-gate |
 | Variable | `LAB_BASE_URL` | Public lab base URL (no trailing slash) |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
 
-`github.token` in Actions is enough for creating/patching check-runs **in this repo** once workflows run with `checks: write`.
+## Local smoke test
+
+```bash
+podman compose up --build -d
+curl -s http://127.0.0.1:8787/health
+curl -s -X POST http://127.0.0.1:8787/api/seed
+# manuals pending → gate=manuals_pending
+CID=$(curl -s http://127.0.0.1:8787/api/campaigns | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).campaigns[0].id))")
+curl -s -X PATCH -H "Authorization: Bearer demo-qa-token" -H "content-type: application/json" \
+  -d '{"status":"PASS"}' "http://127.0.0.1:8787/api/campaigns/$CID/manual/visual-led"
+curl -s -X PATCH -H "Authorization: Bearer demo-qa-token" -H "content-type: application/json" \
+  -d '{"status":"PASS"}' "http://127.0.0.1:8787/api/campaigns/$CID/manual/button-reset"
+# Ready may 502 without GITHUB_TOKEN — SQLite still stores readyAt
+curl -s -o /tmp/ready.json -w "%{http_code}" -X POST -H "Authorization: Bearer demo-qa-token" \
+  -H "content-type: application/json" -d '{}' "http://127.0.0.1:8787/api/campaigns/$CID/ready"
+podman compose restart lab
+curl -s "http://127.0.0.1:8787/api/campaigns/$CID"   # same manuals + readyAt
+```
 
 ## Firmware metadata (docs only)
 
@@ -99,16 +195,18 @@ See [`docs/firmware-metadata-contract.md`](docs/firmware-metadata-contract.md) a
 ## Layout
 
 ```text
-src/                     Node HTTP service (API + dashboard UI)
-Dockerfile / compose.yaml  Podman & Docker Compose
-scripts/generate-mock-campaign.mjs
-.github/workflows/       hardware-validation.yml, conclude-gate.yml
-docs/                    metadata contract + samples
-fixtures/bench.yaml      mock bench description
+.github/hardware-validation/  SPECTRE bench.yaml + runner.json
+mock_validation/              Mock plan/policy (stub chronos_validation)
+scripts/mock_supervise.mjs    Mock supervise CLI
+lab/manual-qa.json            Demo manual QA catalog
+src/                          Node HTTP service (API + dashboard UI + SQLite)
+Dockerfile / compose.yaml     Podman & Docker Compose (+ lab-sqlite volume)
+.github/workflows/            hardware-validation.yml, conclude-gate.yml
+docs/                         metadata contract + samples
 ```
 
 ## Explicitly mocked
 
 - No MQTT bench, no `chronos_validation` package, no firmware binaries
-- In-memory campaign store (resets when the process/container restarts)
-- Check creation soft-warns if the Checks API is unavailable
+- Automatic results are always PASS in the mock generator
+- Check / workflow_dispatch soft-fails without tokens; lab data still persists

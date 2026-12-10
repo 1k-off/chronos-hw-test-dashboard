@@ -1,0 +1,7 @@
+{
+  "repository": "Chronos-Samples/firmware-validation",
+  "commit": "2c39c933555a9e423827776b7aef4058c3284354",
+  "demo": true,
+  "mock_cli": "scripts/mock_supervise.mjs",
+  "notes": "SPECTRE pins firmware-validation by SHA. This demo skips real checkout and runs scripts/mock_supervise.mjs with the same --config/--suite contract."
+}

@@ -21,6 +21,16 @@ on:
         description: Candidate firmware version string
         required: false
         default: 1.5.0.demo
+      campaign_id:
+        description: Optional existing lab campaign id (re-gate / proof path)
+        required: false
+        type: string
+        default: ""
+      suite:
+        description: Hardware validation scope (mocked chronos_validation suite)
+        type: choice
+        default: remote
+        options: [remote, premerge, contracts, comprehensive, extended]
 
 permissions:
   contents: read
@@ -83,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate mocked campaign summary
+      - name: Mock chronos_validation supervise
         id: mock
         env:
           BUILD_KEY: ${{ needs.select.outputs.build_key }}
@@ -94,17 +104,27 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
           LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
+          VALIDATION_SUITE: ${{ inputs.suite || vars.SPECTRE_VALIDATION_SUITE || 'remote' }}
         run: |
           set -euo pipefail
-          mkdir -p build/validation-ci
-          node scripts/generate-mock-campaign.mjs \
-            --out build/validation-ci \
+          # SPECTRE product-repo layout: bench + runner pin only (no test-name YAML).
+          test -f .github/hardware-validation/bench.yaml
+          test -f .github/hardware-validation/runner.json
+          mkdir -p build/validation-ci candidate
+          npm ci --omit=dev
+          # Same CLI shape as: python -m chronos_validation supervise --config --suite --output
+          node scripts/mock_supervise.mjs \
+            --config .github/hardware-validation/bench.yaml \
+            --suite "$VALIDATION_SUITE" \
+            --run-id "ci-${RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --firmware-manifest candidate \
+            --output build/validation-ci \
             --build-key "$BUILD_KEY" \
             --candidate "$CANDIDATE" \
             --head-sha "$HEAD_SHA" \
             --check-run-id "$CHECK_ID" \
-            --workflow-run-id "$RUN_ID" \
             --workflow-run-url "$RUN_URL" \
+            --manual-qa lab/manual-qa.json \
             --lab-base-url "${LAB_BASE_URL:-}" \
             --lab-token "${LAB_INGEST_TOKEN:-}"
 
@@ -112,6 +132,9 @@ jobs:
           echo "manuals_pending=$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json"))["summary"]["counts"]["manual_pending"])')" >> "$GITHUB_OUTPUT"
           echo "campaign_id=$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json")).get("campaign_id",""))')" >> "$GITHUB_OUTPUT"
           echo "auto_ok=true" >> "$GITHUB_OUTPUT"
+          if [ "$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json"))["summary"]["counts"]["manual_pending"])')" != "0" ]; then
+            echo "::warning::Automatic tests PASS but required manuals pending — report job will fail the gate."
+          fi
 
       - name: Upload hardware-validation artifact
         if: always()
@@ -121,6 +144,8 @@ jobs:
           path: |
             build/validation-ci/summary.md
             build/validation-ci/report.json
+            build/validation-ci/report.html
+            build/validation-ci/junit.xml
             build/validation-ci/annotation.json
             build/validation-ci/ingest-payload.json
           if-no-files-found: warn

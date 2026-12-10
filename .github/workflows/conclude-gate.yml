@@ -1,27 +1,35 @@
-# Conclude hardware-validation-gate after lab service reports all required manuals PASS.
-# Trigger: workflow_dispatch (QA / lab service) with campaign artifact context.
+# Conclude hardware-validation-gate after QA clicks Ready on the lab dashboard.
+# Durable path: statuses live in lab SQLite; this workflow fetches them and PATCHes the check-run.
+# Triggered by lab POST /api/campaigns/:id/ready → workflow_dispatch (or manually).
 
 name: Conclude Gate
 
 on:
   workflow_dispatch:
     inputs:
-      check_run_id:
-        description: GitHub check-run id for hardware-validation-gate
+      lab_campaign_id:
+        description: Lab campaign id (required for verify-from-lab)
         required: true
         type: string
+      check_run_id:
+        description: GitHub check-run id (optional if lab campaign has checkRunId)
+        required: false
+        type: string
+        default: ""
       head_sha:
         description: Commit SHA the check is attached to (informational)
         required: false
         type: string
+        default: ""
       build_key:
         description: Studio-style buildKey
         required: false
         default: esp_node_s/1.5.0.demo
-      lab_campaign_id:
-        description: Optional lab campaign id to verify manuals via LAB_BASE_URL
+      ready_proof:
+        description: HMAC proof from lab Ready (informational / future verify)
         required: false
         type: string
+        default: ""
       force_success:
         description: Skip lab verify (demo only)
         required: false
@@ -39,39 +47,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify manuals via lab service (optional)
+      - name: Verify manuals via lab service
         id: verify
         env:
           LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
           LAB_QA_TOKEN: ${{ secrets.LAB_QA_TOKEN }}
           CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
           BUILD_KEY: ${{ inputs.build_key }}
+          INPUT_CHECK_ID: ${{ inputs.check_run_id }}
+          READY_PROOF: ${{ inputs.ready_proof }}
           FORCE: ${{ inputs.force_success }}
         run: |
           set -euo pipefail
           if [ "$FORCE" = "true" ]; then
             echo "force_success=true — skipping lab verify"
             echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "check_id=${INPUT_CHECK_ID}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "${LAB_BASE_URL:-}" ]; then
-            echo "::warning::LAB_BASE_URL unset; generating local summary only"
-            node scripts/generate-mock-campaign.mjs \
-              --out /tmp/conclude-ci \
-              --build-key "$BUILD_KEY" \
-              --candidate 1.5.0.demo \
-              --manuals-all-pass
-            echo "summary_path=/tmp/conclude-ci/summary.md" >> "$GITHUB_OUTPUT"
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::LAB_BASE_URL unset — cannot fetch campaign statuses from lab"
+            exit 1
           fi
-          REF="${CAMPAIGN_ID:-$BUILD_KEY}"
+          REF="${CAMPAIGN_ID}"
           AUTH=()
           if [ -n "${LAB_QA_TOKEN:-}" ]; then AUTH=(-H "Authorization: Bearer ${LAB_QA_TOKEN}"); fi
           curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}" -o /tmp/campaign.json
           python3 - <<'PY'
           import json, os, pathlib, sys
-          c = json.load(open("/tmp/campaign.json")).get("campaign") or json.load(open("/tmp/campaign.json"))
+          raw = json.load(open("/tmp/campaign.json"))
+          c = raw.get("campaign") or raw
           pending = [t for t in c.get("manualTests", []) if t.get("required") and t.get("status") != "PASS"]
           if pending:
               print("Required manuals not PASS:", pending)
@@ -79,31 +84,51 @@ jobs:
           if c.get("gate") != "passed" and c.get("overall") != "PASS":
               print("Campaign gate not passed:", c.get("gate"), c.get("overall"))
               sys.exit(1)
+          if not c.get("readyAt"):
+              print("::warning::Campaign has no readyAt — QA may not have clicked Ready")
+          check_id = os.environ.get("INPUT_CHECK_ID") or c.get("checkRunId") or ""
+          if not check_id:
+              print("No check_run_id from inputs or lab campaign")
+              sys.exit(1)
           pathlib.Path("/tmp/conclude-ci").mkdir(parents=True, exist_ok=True)
-          # Prefer lab summary endpoint
-          print("manuals ok")
+          with open("/tmp/conclude-ci/check_id.txt", "w") as f:
+              f.write(str(check_id))
+          with open("/tmp/conclude-ci/build_key.txt", "w") as f:
+              f.write(c.get("buildKey") or os.environ.get("BUILD_KEY") or "")
+          print("manuals ok; check_id=", check_id)
+          print("ready_proof_present=", bool(os.environ.get("READY_PROOF")))
           PY
           curl -fsS "${AUTH[@]}" "${LAB_BASE_URL%/}/api/campaigns/${REF}/summary.md" -o /tmp/conclude-ci/summary.md || true
           echo "summary_path=/tmp/conclude-ci/summary.md" >> "$GITHUB_OUTPUT"
+          echo "check_id=$(cat /tmp/conclude-ci/check_id.txt)" >> "$GITHUB_OUTPUT"
+          echo "build_key=$(cat /tmp/conclude-ci/build_key.txt)" >> "$GITHUB_OUTPUT"
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Patch hardware-validation-gate → success
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CHECK_ID: ${{ inputs.check_run_id }}
+          CHECK_ID: ${{ steps.verify.outputs.check_id || inputs.check_run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SUMMARY_PATH: ${{ steps.verify.outputs.summary_path }}
-          BUILD_KEY: ${{ inputs.build_key }}
+          BUILD_KEY: ${{ steps.verify.outputs.build_key || inputs.build_key }}
           LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
-          check_id = os.environ["CHECK_ID"]
+          import json, os, pathlib, subprocess, sys
+          check_id = (os.environ.get("CHECK_ID") or "").strip()
+          if not check_id:
+              print("No check_id; cannot patch")
+              sys.exit(1)
           lab = (os.environ.get("LAB_BASE_URL") or "").rstrip("/")
           build_key = os.environ.get("BUILD_KEY") or ""
+          campaign = os.environ.get("CAMPAIGN_ID") or ""
           result_url = f"{lab}/results/{build_key}" if lab and build_key else os.environ["RUN_URL"]
-          summary = f"[Lab result]({result_url}) · [Conclude run]({os.environ['RUN_URL']})"
+          summary = (
+              f"[Lab result]({result_url}) · [Conclude run]({os.environ['RUN_URL']})"
+              + (f" · campaign `{campaign}`" if campaign else "")
+          )
           output = {"title": "Hardware validation success", "summary": summary}
           path = pathlib.Path(os.environ.get("SUMMARY_PATH") or "")
           if path.is_file():

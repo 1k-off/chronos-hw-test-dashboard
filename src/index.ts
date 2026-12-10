@@ -1,10 +1,12 @@
+import { loadHardwareValidation } from "./catalog.js";
 import { renderDashboardHtml, renderResultPage } from "./dashboard.js";
-import { patchCheckRun } from "./github.js";
+import { dispatchConcludeWorkflow, patchCheckRun } from "./github.js";
 import {
   getByBuildKey,
   getCampaign,
   ingestCampaign,
   listCampaigns,
+  markReady,
   seedDemo,
   updateManual,
 } from "./store.js";
@@ -43,7 +45,6 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 function requireToken(req: Request, expected: string | undefined, label: string): Response | null {
   if (!expected) {
-    // Open when explicitly cleared (empty env after stripping defaults elsewhere).
     return null;
   }
   const got = bearer(req);
@@ -83,9 +84,24 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   if (pathname === "/" && request.method === "GET") {
-    // Prefill only the known demo token in HTML — never leak a custom production secret.
     const demoQaPrefill = env.LAB_QA_TOKEN === "demo-qa-token" ? "demo-qa-token" : undefined;
     return text(renderDashboardHtml(listCampaigns(), demoQaPrefill), 200, "text/html; charset=utf-8");
+  }
+
+  if ((pathname === "/api/catalog" || pathname === "/api/hardware-validation") && request.method === "GET") {
+    const hv = loadHardwareValidation();
+    return json({
+      layout: {
+        spectre: ".github/hardware-validation/{bench.yaml,runner.json}",
+        mockRunner: "mock_validation/ + scripts/mock_supervise.mjs",
+        manualQa: "lab/manual-qa.json (demo app only)",
+      },
+      bench: hv.bench,
+      runner: hv.runner,
+      defaults: hv.defaults,
+      policy: hv.policy,
+      manualQa: hv.manualQa,
+    });
   }
 
   if ((pathname === "/api/seed" || pathname === "/api/seed/") && (request.method === "POST" || request.method === "GET")) {
@@ -113,9 +129,10 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return json({ ok: true, campaign, summary_md: renderSummaryMarkdown(campaign) }, 201);
   }
 
-  const campaignMatch = /^\/api\/campaigns\/([^/]+)(?:\/(manual|conclude|annotation|report\.json|summary\.md)(?:\/([^/]+))?)?$/.exec(
-    pathname,
-  );
+  const campaignMatch =
+    /^\/api\/campaigns\/([^/]+)(?:\/(manual|conclude|ready|annotation|report\.json|summary\.md)(?:\/([^/]+))?)?$/.exec(
+      pathname,
+    );
   if (campaignMatch) {
     const id = decodeBuildKey(campaignMatch[1]);
     const action = campaignMatch[2];
@@ -154,21 +171,54 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       return json({ ok: true, campaign: updated });
     }
 
-    if (action === "conclude" && request.method === "POST") {
+    if ((action === "ready" || action === "conclude") && request.method === "POST") {
       const denied = requireToken(request, env.LAB_QA_TOKEN, "LAB_QA_TOKEN");
       if (denied) return denied;
       if (campaign.gate !== "passed") {
         return json(
           {
             error: "manuals_pending_or_failed",
-            message: "All required manual tests must be PASS before concluding the gate.",
+            message: "All required manual tests must be PASS before Ready / conclude.",
             campaign,
           },
           409,
         );
       }
-      const result = await patchCheckRun(env, campaign, "success");
-      return json({ ...result, campaign }, result.ok ? 200 : 502);
+
+      // Primary durable path: workflow_dispatch conclude-gate.yml (fetches statuses from this service).
+      const dispatched = await dispatchConcludeWorkflow(env, campaign);
+      const saved = markReady(campaign.id, {
+        ok: dispatched.ok,
+        at: new Date().toISOString(),
+        message: dispatched.message,
+        workflow: dispatched.workflow,
+        status: dispatched.status,
+        body: dispatched.body,
+      });
+
+      // Optional direct Checks API patch when token can write checks (handy for local demos).
+      let checkPatch: Awaited<ReturnType<typeof patchCheckRun>> | undefined;
+      if (action === "conclude" || url.searchParams.get("also_patch") === "1") {
+        checkPatch = await patchCheckRun(env, saved ?? campaign, "success");
+      }
+
+      const ok = dispatched.ok || Boolean(checkPatch?.ok);
+      return json(
+        {
+          ok,
+          ready: true,
+          dispatch: dispatched,
+          checkPatch,
+          proof: dispatched.proof,
+          campaign: saved ?? campaign,
+          message: dispatched.ok
+            ? dispatched.message
+            : checkPatch?.ok
+              ? checkPatch.message
+              : dispatched.message,
+        },
+        ok ? 200 : 502,
+      );
     }
   }
 
@@ -193,7 +243,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   if (pathname === "/health") {
-    return json({ ok: true, demo: true, campaigns: listCampaigns().length });
+    return json({
+      ok: true,
+      demo: true,
+      persistence: "sqlite",
+      campaigns: listCampaigns().length,
+    });
   }
 
   return json({ error: "not found", path: pathname }, 404);

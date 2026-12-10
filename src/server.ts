@@ -1,10 +1,17 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { loadHardwareValidation } from "./catalog.js";
+import { defaultDbPath, getDb } from "./db.js";
 import { loadEnv } from "./env.js";
 import { handleRequest } from "./index.js";
 
 const env = loadEnv();
+if (env.LAB_DB_PATH) process.env.LAB_DB_PATH = env.LAB_DB_PATH;
 const port = Number(process.env.PORT || "8787") || 8787;
+
+// Open SQLite + load SPECTRE-shaped hardware-validation files at boot.
+getDb();
+loadHardwareValidation();
 
 async function readBody(req: IncomingMessage): Promise<Uint8Array | undefined> {
   const method = (req.method || "GET").toUpperCase();
@@ -73,4 +80,5 @@ const server = http.createServer((req, res) => {
 server.listen(port, () => {
   console.log(`chronos-hw-test-dashboard listening on http://127.0.0.1:${port}`);
   console.log(`PUBLIC_BASE_URL=${env.PUBLIC_BASE_URL}`);
+  console.log(`LAB_DB_PATH=${defaultDbPath()}`);
 });

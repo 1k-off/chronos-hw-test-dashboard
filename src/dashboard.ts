@@ -106,11 +106,16 @@ function campaignCard(c: Campaign): string {
         <tbody>${manuals}</tbody>
       </table>
       <p>
-        <button type="button" class="conclude" data-conclude="${esc(c.id)}" ${c.gate === "passed" ? "" : "disabled"}>
-          Conclude gate (GitHub Checks API)
+        <button type="button" class="conclude" data-ready="${esc(c.id)}" ${c.gate === "passed" ? "" : "disabled"}>
+          Ready — dispatch conclude-gate
         </button>
-        <span class="conclude-status" id="conclude-${esc(c.id)}"></span>
+        <span class="conclude-status" id="ready-${esc(c.id)}">${c.readyAt ? esc(`Ready at ${c.readyAt}`) : ""}</span>
       </p>
+      ${
+        c.readyDispatch
+          ? `<p class="hint">Last dispatch: ${esc(c.readyDispatch.ok ? "ok" : "failed")} — ${esc(c.readyDispatch.message)}</p>`
+          : ""
+      }
     </section>
 
     <details>
@@ -225,7 +230,12 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
       const res = await fetch(path, Object.assign({}, opts, { headers }));
       const text = await res.text();
       let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
-      if (!res.ok) throw new Error(data.error || res.statusText || 'request failed');
+      if (!res.ok) {
+        const err = new Error(data.message || data.error || res.statusText || 'request failed');
+        err.data = data;
+        err.status = res.status;
+        throw err;
+      }
       return data;
     }
 
@@ -251,17 +261,20 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
       });
     });
 
-    document.querySelectorAll('button[data-conclude]').forEach((btn) => {
+    document.querySelectorAll('button[data-ready]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const id = btn.dataset.conclude;
-        const status = document.getElementById('conclude-' + id);
+        const id = btn.dataset.ready;
+        const status = document.getElementById('ready-' + id);
         status.textContent = '…';
         try {
-          const data = await api('/api/campaigns/' + id + '/conclude', { method: 'POST', body: '{}' });
-          status.textContent = data.message || 'ok';
-          if (data.campaign) setTimeout(() => location.reload(), 600);
+          const data = await api('/api/campaigns/' + id + '/ready', { method: 'POST', body: '{}' });
+          status.textContent = data.message || 'Ready';
+          // Persist after refresh even if GitHub returned 502 (no token).
+          setTimeout(() => location.reload(), 700);
         } catch (e) {
           status.textContent = e.message;
+          // Still reload so SQLite readyAt / readyDispatch show after partial success paths.
+          setTimeout(() => location.reload(), 1200);
         }
       });
     });

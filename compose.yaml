@@ -14,5 +14,14 @@ services:
       GITHUB_OWNER: "${GITHUB_OWNER:-1k-off}"
       GITHUB_REPO: "${GITHUB_REPO:-chronos-hw-test-dashboard}"
       CHECK_NAME: "${CHECK_NAME:-hardware-validation-gate}"
-    # Demo store is in-memory; no volume required.
+      CONCLUDE_WORKFLOW: "${CONCLUDE_WORKFLOW:-conclude-gate.yml}"
+      READY_SECRET: "${READY_SECRET:-}"
+      LAB_DB_PATH: /data/lab.sqlite
+      HARDWARE_VALIDATION_DIR: /app/.github/hardware-validation
+      MANUAL_QA_PATH: /app/lab/manual-qa.json
+    volumes:
+      - lab-sqlite:/data
     restart: unless-stopped
+
+volumes:
+  lab-sqlite:

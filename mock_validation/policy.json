@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "warmup_seconds": 5,
+  "duration_seconds": 30,
+  "minimum_rounds": 3,
+  "minimum_schedule_fraction": 0.1,
+  "minimum_complete_round_fraction": 0.5,
+  "maximum_gap_seconds": 10,
+  "notes": "Mock of chronos_validation/policy.json for the demo supervise CLI.",
+  "message_attempts": 5,
+  "message_attempt_timeout_seconds": 10,
+  "configuration_attempts": 3,
+  "message_retry_jitter_seconds": 1
+}

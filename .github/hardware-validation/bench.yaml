@@ -1,0 +1,18 @@
+# Devices used by the Hardware Validation workflow. Edit `devices` to move CI to other nodes.
+# Credentials come from the runner's environment.
+# SPECTRE shape only — no test names here (see chronos_validation load_config).
+schema_version: 1
+server:
+  host: mqtt.mock.local
+  port: 1883
+  transport: mqtt
+  username: ${MQTT_USERNAME}
+  password: ${MQTT_PASSWORD}
+  dedicated: true
+  firmware_tunnel: true
+devices:
+  - "158812474185272"
+  - "158812474185204"
+  - "158812474185188"
+  - "158812474185248"
+  - "158812474185176"

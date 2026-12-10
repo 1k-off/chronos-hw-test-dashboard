@@ -72,6 +72,17 @@ export interface Campaign {
   gate: CampaignGate;
   createdAt: string;
   updatedAt: string;
+  /** ISO time when QA clicked Ready (manuals already PASS). */
+  readyAt?: string;
+  /** Last GitHub workflow_dispatch attempt for conclude-gate. */
+  readyDispatch?: {
+    ok: boolean;
+    at: string;
+    message: string;
+    workflow?: string;
+    status?: number;
+    body?: unknown;
+  };
   annotation?: FirmwareValidationAnnotation;
 }
 
@@ -112,7 +123,12 @@ export interface Env {
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   CHECK_NAME: string;
+  /** workflow file to dispatch on Ready (default conclude-gate.yml). */
+  CONCLUDE_WORKFLOW: string;
+  /** Shared secret / proof material for Ready → conclude-gate (defaults to LAB_QA_TOKEN). */
+  READY_SECRET?: string;
   LAB_INGEST_TOKEN?: string;
   LAB_QA_TOKEN?: string;
   GITHUB_TOKEN?: string;
+  LAB_DB_PATH?: string;
 }

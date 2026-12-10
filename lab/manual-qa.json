@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "notes": "Demo-only manual QA catalog (SPECTRE has no hardware manual-QA file). Rows use report.json name/stage/status shape; stage is always manual_qa for the lab gate.",
+  "manual": [
+    {
+      "id": "visual-led",
+      "name": "manual/visual_led_pattern",
+      "required": true,
+      "details": "Confirm RGB status pattern on bench node #1"
+    },
+    {
+      "id": "button-reset",
+      "name": "manual/button_reset_recovery",
+      "required": true,
+      "details": "Hold reset 5s; node rejoins MQTT within 30s"
+    },
+    {
+      "id": "rf-smoke",
+      "name": "manual/rf_smoke_optional",
+      "required": false,
+      "details": "Optional RF sniff — not required for gate"
+    }
+  ]
+}
