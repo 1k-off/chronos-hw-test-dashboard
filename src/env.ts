@@ -9,7 +9,6 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
 
   return {
     PUBLIC_BASE_URL: publicBase.replace(/\/$/, ""),
-    DEMO_BUILD_KEY: env.DEMO_BUILD_KEY?.trim() || "esp_node_s/1.5.0.demo",
     GITHUB_OWNER: env.GITHUB_OWNER?.trim() || "1k-off",
     GITHUB_REPO: env.GITHUB_REPO?.trim() || "chronos-hw-test-dashboard",
     CHECK_NAME: env.CHECK_NAME?.trim() || "hardware-validation-gate",

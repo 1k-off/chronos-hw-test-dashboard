@@ -1,11 +1,3 @@
-import {
-  DEFAULT_CANDIDATE,
-  DEFAULT_RELEASE,
-  defaultManualSuite,
-  demoAutoTests,
-  demoFirmwareRows,
-  demoPhases,
-} from "./fixtures.ts";
 import { getDb } from "./db.ts";
 import { annotationFor, recomputeOverall } from "./summary.ts";
 import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types.ts";
@@ -62,30 +54,27 @@ export function resultUrlFor(env: Env, buildKey: string): string {
   return `${base}/results/${encodeURIComponent(buildKey)}`;
 }
 
+/**
+ * Persist a CI ingest payload as-is. Lab never invents tests/devices/phases —
+ * those come from mock_supervise / Actions only.
+ */
 export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
   const now = new Date().toISOString();
-  const release = payload.releaseVersion ?? DEFAULT_RELEASE;
-  const candidate = payload.candidateVersion || DEFAULT_CANDIDATE;
-  const buildKey = payload.buildKey || env.DEMO_BUILD_KEY;
-  const autoTests = payload.autoTests?.length
-    ? payload.autoTests
-    : demoAutoTests(release, candidate);
-  const firmware = payload.firmware?.length
-    ? payload.firmware
-    : demoFirmwareRows(release, candidate);
-  const phases = payload.phases?.length ? payload.phases : demoPhases(autoTests.length);
-
-  const manualTests: ManualTest[] = payload.manualTests?.length
-    ? payload.manualTests.map((m) => ({
-        id: m.id,
-        name: m.name,
-        required: m.required ?? true,
-        status: (m.status as TestStatus) ?? "pending",
-        details: m.details,
-        updatedBy: m.updatedBy,
-        updatedAt: m.updatedAt,
-      }))
-    : defaultManualSuite();
+  const buildKey = payload.buildKey;
+  const candidate = payload.candidateVersion;
+  const release = payload.releaseVersion ?? "";
+  const autoTests = payload.autoTests ?? [];
+  const firmware = payload.firmware ?? [];
+  const phases = payload.phases ?? [];
+  const manualTests: ManualTest[] = (payload.manualTests ?? []).map((m) => ({
+    id: m.id,
+    name: m.name,
+    required: m.required ?? true,
+    status: (m.status as TestStatus) ?? "pending",
+    details: m.details,
+    updatedBy: m.updatedBy,
+    updatedAt: m.updatedAt,
+  }));
 
   const existing = getByBuildKey(buildKey);
   const id = existing?.id ?? uid();
@@ -94,13 +83,13 @@ export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
     buildKey,
     candidateVersion: candidate,
     releaseVersion: release,
-    headSha: payload.headSha || "0000000demo",
+    headSha: payload.headSha,
     checkRunId: payload.checkRunId ?? existing?.checkRunId,
     workflowRunId: payload.workflowRunId ?? existing?.workflowRunId,
     workflowRunUrl: payload.workflowRunUrl ?? existing?.workflowRunUrl,
     resultUrl: resultUrlFor(env, buildKey),
     scope: payload.scope ?? "hardware_campaign",
-    devicesAvailable: payload.devicesAvailable ?? 5,
+    devicesAvailable: payload.devicesAvailable ?? firmware.length,
     devicesExcluded: payload.devicesExcluded ?? 0,
     configurationRestored: payload.configurationRestored ?? true,
     firmwareRestored: payload.firmwareRestored ?? true,

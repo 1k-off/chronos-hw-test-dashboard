@@ -96,6 +96,7 @@ export interface FirmwareValidationAnnotation {
   schemaVersion: "lab-demo-1";
 }
 
+/** Full CI ingest body — lab stores a copy; it does not invent missing fields. */
 export interface IngestPayload {
   buildKey: string;
   candidateVersion: string;
@@ -104,10 +105,10 @@ export interface IngestPayload {
   checkRunId?: string;
   workflowRunId?: string;
   workflowRunUrl?: string;
-  autoTests?: AutoTest[];
-  manualTests?: Array<Partial<ManualTest> & { id: string; name: string }>;
-  firmware?: FirmwareRow[];
-  phases?: PhaseCounts[];
+  autoTests: AutoTest[];
+  manualTests: Array<Partial<ManualTest> & { id: string; name: string }>;
+  firmware: FirmwareRow[];
+  phases: PhaseCounts[];
   devicesAvailable?: number;
   devicesExcluded?: number;
   configurationRestored?: boolean;
@@ -119,7 +120,6 @@ export interface IngestPayload {
 export interface Env {
   /** Public lab base URL used in resultUrl / summaries (no trailing slash). */
   PUBLIC_BASE_URL: string;
-  DEMO_BUILD_KEY: string;
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   CHECK_NAME: string;

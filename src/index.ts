@@ -148,8 +148,23 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     } catch {
       return json({ error: "invalid JSON" }, 400);
     }
-    if (!payload.buildKey || !payload.candidateVersion) {
-      return json({ error: "buildKey and candidateVersion required" }, 400);
+    if (!payload.buildKey || !payload.candidateVersion || !payload.headSha) {
+      return json({ error: "buildKey, candidateVersion, and headSha required" }, 400);
+    }
+    if (
+      !Array.isArray(payload.autoTests) ||
+      !Array.isArray(payload.manualTests) ||
+      !Array.isArray(payload.firmware) ||
+      !Array.isArray(payload.phases)
+    ) {
+      return json(
+        {
+          error: "incomplete ingest payload",
+          message:
+            "autoTests, manualTests, firmware, and phases arrays are required. Lab does not invent campaign data — POST the payload from mock_supervise / CI.",
+        },
+        400,
+      );
     }
     const campaign = ingestCampaign(env, payload);
     return json({ ok: true, campaign, summary_md: renderSummaryMarkdown(campaign) }, 201);

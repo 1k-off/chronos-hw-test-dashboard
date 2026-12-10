@@ -133,7 +133,7 @@ conclude-gate.yml
 | `GITHUB_TOKEN` | *(optional)* | PAT for Ready → `workflow_dispatch` |
 | `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
 | `READY_SECRET` | *(falls back to QA token)* | HMAC secret for `ready_proof` |
-| `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Default demo CI `buildKey` (ingest / workflow) |
+| `DEMO_BUILD_KEY` | *(Actions variable)* | Optional CI `buildKey` override for Hardware Validation workflow only |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | GitHub target |
 
 ## Demo flow
@@ -154,7 +154,7 @@ Conclude Gate
   fetch campaign from lab → PATCH check conclusion=success
 ```
 
-Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`. There is **no** Seed UI or `/api/seed`.
+Fake Studio `buildKey` used by the demo workflow: `esp_node_s/1.5.0.demo`. Lab never invents campaigns — only CI ingest.
 
 ## GitHub Actions
 
@@ -203,7 +203,7 @@ That downloads the artifact via `gh` and `POST`s `/api/campaigns` to `http://127
 ```bash
 podman compose up --build -d
 curl -s http://127.0.0.1:8787/health
-# No /api/seed — campaigns only via ingest (mock_supervise or POST /api/campaigns)
+# Incomplete POST /api/campaigns → 400 (lab does not invent results)
 # Unauthenticated /api/* → 401 JSON
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8787/api/campaigns   # expect 401
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer wrong" http://127.0.0.1:8787/api/campaigns   # expect 401

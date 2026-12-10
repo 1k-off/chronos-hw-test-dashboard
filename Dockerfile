@@ -23,7 +23,6 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY docs ./docs
 COPY scripts ./scripts
-COPY fixtures ./fixtures
 COPY lab ./lab
 COPY mock_validation ./mock_validation
 COPY .github/hardware-validation ./.github/hardware-validation
