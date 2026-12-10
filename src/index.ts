@@ -1,5 +1,12 @@
+import {
+  authCookieHeader,
+  clearAuthCookieHeader,
+  extractApiToken,
+  isAuthenticated,
+  tokenMatches,
+} from "./auth.ts";
 import { loadHardwareValidation } from "./catalog.ts";
-import { renderDashboardHtml, renderResultPage } from "./dashboard.ts";
+import { renderDashboardHtml, renderLoginHtml, renderResultPage } from "./dashboard.ts";
 import { dispatchConcludeWorkflow, patchCheckRun } from "./github.ts";
 import {
   getByBuildKey,
@@ -12,43 +19,31 @@ import {
 import { renderReportJson, renderSummaryMarkdown } from "./summary.ts";
 import type { Env, IngestPayload, TestStatus } from "./types.ts";
 
-function json(data: unknown, status = 200): Response {
+function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data, null, 2), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "access-control-allow-origin": "*",
+      ...(extraHeaders ?? {}),
     },
   });
 }
 
-function text(body: string, status = 200, type = "text/plain; charset=utf-8"): Response {
+function text(
+  body: string,
+  status = 200,
+  type = "text/html; charset=utf-8",
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(body, {
     status,
-    headers: { "content-type": type, "access-control-allow-origin": "*" },
+    headers: {
+      "content-type": type,
+      "access-control-allow-origin": "*",
+      ...(extraHeaders ?? {}),
+    },
   });
-}
-
-/** Accept Authorization: Bearer, X-API-Token, or X-Lab-Token. */
-function apiToken(req: Request): string | null {
-  const h = req.headers.get("authorization") || "";
-  const m = /^Bearer\s+(.+)$/i.exec(h);
-  if (m) return m[1].trim();
-  const xApi = req.headers.get("x-api-token")?.trim();
-  if (xApi) return xApi;
-  const xLab = req.headers.get("x-lab-token")?.trim();
-  return xLab || null;
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let out = 0;
-  for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return out === 0;
-}
-
-function tokenMatches(got: string | null, expected: string | undefined): boolean {
-  return Boolean(got && expected && timingSafeEqual(got, expected));
 }
 
 function unauthorized(error: string, message: string): Response {
@@ -59,14 +54,14 @@ function requireToken(req: Request, expected: string | undefined, label: string)
   if (!expected) {
     return unauthorized(
       `${label} required`,
-      `Send Authorization: Bearer <${label}>, X-API-Token, or X-Lab-Token (local demo: demo-ingest-token).`,
+      `Send Authorization: Bearer <${label}>, X-API-Token, X-Lab-Token, or sign in (cookie). Local demo: demo-ingest-token.`,
     );
   }
-  const got = apiToken(req);
+  const got = extractApiToken(req);
   if (!tokenMatches(got, expected)) {
     return unauthorized(
       `${label} required`,
-      `Send Authorization: Bearer <${label}>, X-API-Token, or X-Lab-Token (local demo: demo-ingest-token).`,
+      `Send Authorization: Bearer <${label}>, X-API-Token, X-Lab-Token, or sign in (cookie). Local demo: demo-ingest-token.`,
     );
   }
   return null;
@@ -80,6 +75,42 @@ function decodeBuildKey(raw: string): string {
   }
 }
 
+function redirect(location: string, extraHeaders?: Record<string, string>): Response {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      ...(extraHeaders ?? {}),
+    },
+  });
+}
+
+function safeNext(raw: string | null | undefined): string {
+  if (!raw) return "/";
+  if (!raw.startsWith("/") || raw.startsWith("//")) return "/";
+  return raw;
+}
+
+async function readLoginToken(request: Request): Promise<{ token: string; next: string }> {
+  const ctype = request.headers.get("content-type") || "";
+  if (ctype.includes("application/json")) {
+    const body = (await request.json()) as { token?: string; next?: string };
+    return { token: String(body.token || "").trim(), next: safeNext(body.next) };
+  }
+  const textBody = await request.text();
+  const params = new URLSearchParams(textBody);
+  return { token: String(params.get("token") || "").trim(), next: safeNext(params.get("next")) };
+}
+
+function demoPrefill(env: Env): string | undefined {
+  return env.LAB_INGEST_TOKEN === "demo-ingest-token" ? "demo-ingest-token" : undefined;
+}
+
+function requireUiAuth(request: Request, env: Env, nextPath: string): Response | null {
+  if (isAuthenticated(request, env)) return null;
+  return redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+}
+
 /** HTTP API + dashboard handler (Fetch Request/Response). */
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -91,17 +122,64 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         "access-control-allow-origin": "*",
         "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
         "access-control-allow-headers": "authorization,content-type,x-api-token,x-lab-token",
+        "access-control-allow-credentials": "true",
       },
     });
   }
 
-  if (pathname === "/" && request.method === "GET") {
-    const demoTokenPrefill =
-      env.LAB_INGEST_TOKEN === "demo-ingest-token" ? "demo-ingest-token" : undefined;
-    return text(renderDashboardHtml(listCampaigns(), demoTokenPrefill), 200, "text/html; charset=utf-8");
+  if (pathname === "/health") {
+    return json({
+      ok: true,
+      demo: true,
+      persistence: "sqlite",
+      campaigns: listCampaigns().length,
+    });
   }
 
-  // All /api/* use a single lab token (LAB_INGEST_TOKEN).
+  if (pathname === "/login" && request.method === "GET") {
+    if (isAuthenticated(request, env)) {
+      return redirect(safeNext(url.searchParams.get("next")));
+    }
+    return text(
+      renderLoginHtml({
+        next: safeNext(url.searchParams.get("next")),
+        demoPrefill: demoPrefill(env),
+      }),
+    );
+  }
+
+  if (pathname === "/auth/login" && request.method === "POST") {
+    let token = "";
+    let next = "/";
+    try {
+      ({ token, next } = await readLoginToken(request));
+    } catch {
+      return text(renderLoginHtml({ error: "Invalid login body", demoPrefill: demoPrefill(env) }), 400);
+    }
+    if (!tokenMatches(token, env.LAB_INGEST_TOKEN)) {
+      return text(
+        renderLoginHtml({
+          error: "Invalid token",
+          next,
+          demoPrefill: demoPrefill(env),
+        }),
+        401,
+      );
+    }
+    return redirect(next, { "set-cookie": authCookieHeader(token, request) });
+  }
+
+  if (pathname === "/auth/logout" && request.method === "POST") {
+    return redirect("/login", { "set-cookie": clearAuthCookieHeader(request) });
+  }
+
+  if (pathname === "/" && request.method === "GET") {
+    const denied = requireUiAuth(request, env, "/");
+    if (denied) return denied;
+    return text(renderDashboardHtml(listCampaigns()));
+  }
+
+  // All /api/* accept Bearer / X-API-Token / cookie session.
   if (pathname.startsWith("/api/")) {
     const denied = requireToken(request, env.LAB_INGEST_TOKEN, "LAB_INGEST_TOKEN");
     if (denied) return denied;
@@ -208,7 +286,6 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         );
       }
 
-      // Primary durable path: workflow_dispatch conclude-gate.yml (fetches statuses from this service).
       const dispatched = await dispatchConcludeWorkflow(env, campaign);
       const saved = markReady(campaign.id, {
         ok: dispatched.ok,
@@ -219,7 +296,6 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         body: dispatched.body,
       });
 
-      // Optional direct Checks API patch when token can write checks (handy for local demos).
       let checkPatch: Awaited<ReturnType<typeof patchCheckRun>> | undefined;
       if (action === "conclude" || url.searchParams.get("also_patch") === "1") {
         checkPatch = await patchCheckRun(env, saved ?? campaign, "success");
@@ -247,10 +323,12 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   const resultsMatch = /^\/results\/(.+)$/.exec(pathname);
   if (resultsMatch && request.method === "GET") {
+    const denied = requireUiAuth(request, env, pathname + url.search);
+    if (denied) return denied;
     const buildKey = decodeBuildKey(resultsMatch[1]);
     const campaign = getByBuildKey(buildKey) || getCampaign(buildKey);
     if (!campaign) {
-      return text(`No campaign for buildKey ${buildKey}. Ingest from CI / mock_supervise first.`, 404);
+      return text(`No campaign for buildKey ${buildKey}. Ingest from CI / mock_supervise first.`, 404, "text/plain; charset=utf-8");
     }
     if (url.searchParams.get("format") === "json") {
       return json({
@@ -262,16 +340,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         report: renderReportJson(campaign),
       });
     }
-    return text(renderResultPage(campaign), 200, "text/html; charset=utf-8");
-  }
-
-  if (pathname === "/health") {
-    return json({
-      ok: true,
-      demo: true,
-      persistence: "sqlite",
-      campaigns: listCampaigns().length,
-    });
+    return text(renderResultPage(campaign));
   }
 
   return json({ error: "not found", path: pathname }, 404);

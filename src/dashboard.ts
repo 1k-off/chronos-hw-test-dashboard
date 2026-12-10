@@ -15,6 +15,29 @@ function statusClass(s: string): string {
   return "bad";
 }
 
+const sharedCss = `
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --ok: #3fb950;
+      --bad: #f85149;
+      --pending: #d29922;
+      --accent: #58a6ff;
+      --font: "IBM Plex Sans", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1a2332, var(--bg));
+      color: var(--text); font-family: var(--font); line-height: 1.45;
+    }
+    a { color: var(--accent); }
+    code { font-family: var(--mono); font-size: .84em; }
+`;
+
 function campaignCard(c: Campaign): string {
   const manuals = c.manualTests
     .map(
@@ -125,14 +148,63 @@ function campaignCard(c: Campaign): string {
   </article>`;
 }
 
-/** @param demoTokenPrefill when set to the known demo token, prefill the API token input for local demos */
-export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: string): string {
+export function renderLoginHtml(opts?: { error?: string; next?: string; demoPrefill?: string }): string {
+  const next = opts?.next && opts.next.startsWith("/") ? opts.next : "/";
+  const err = opts?.error ? `<p class="error">${esc(opts.error)}</p>` : "";
+  const prefill = opts?.demoPrefill ? esc(opts.demoPrefill) : "";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Chronos firmware lab</title>
+  <style>
+    ${sharedCss}
+    main.login {
+      min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;
+    }
+    .card {
+      width: min(24rem, 100%); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.5rem 1.35rem;
+    }
+    h1 { margin: 0 0 .35rem; font-size: 1.35rem; }
+    .sub { margin: 0 0 1.1rem; color: var(--muted); font-size: .92rem; }
+    label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
+    input[type="password"] {
+      width: 100%; background: #0d1117; border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: .55rem .7rem; font-family: var(--mono); font-size: .95rem;
+    }
+    button {
+      margin-top: .9rem; width: 100%; background: #238636; border: 1px solid #2ea043;
+      color: #fff; border-radius: 8px; padding: .55rem .75rem; font: inherit; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.05); }
+    .error { color: var(--bad); font-size: .9rem; margin: 0 0 .75rem; }
+    .hint { margin: .85rem 0 0; color: var(--muted); font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <main class="login">
+    <form class="card" method="post" action="/auth/login">
+      <h1>Chronos firmware lab</h1>
+      <p class="sub">Sign in with the lab API token (<code>LAB_INGEST_TOKEN</code>).</p>
+      ${err}
+      <input type="hidden" name="next" value="${esc(next)}" />
+      <label for="token">API token</label>
+      <input id="token" name="token" type="password" value="${prefill}" autocomplete="current-password" required autofocus />
+      <button type="submit">Sign in</button>
+      <p class="hint">Same token CI uses for <code>Authorization: Bearer</code> / <code>X-API-Token</code>.</p>
+    </form>
+  </main>
+</body>
+</html>`;
+}
+
+export function renderDashboardHtml(campaigns: Campaign[]): string {
   const body =
     campaigns.length === 0
       ? `<p class="empty">No campaigns yet. Campaigns appear only after CI / mock_supervise POSTs <code>/api/campaigns</code> (ingest) for a pipeline run.</p>`
       : campaigns.map(campaignCard).join("\n");
-  const tokenValue = demoTokenPrefill ? esc(demoTokenPrefill) : "";
-  const tokenPlaceholder = demoTokenPrefill ? esc(demoTokenPrefill) : "LAB_INGEST_TOKEN";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -141,30 +213,21 @@ export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: st
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chronos firmware lab (mock)</title>
   <style>
-    :root {
-      --bg: #0d1117;
-      --panel: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --ok: #3fb950;
-      --bad: #f85149;
-      --pending: #d29922;
-      --accent: #58a6ff;
-      --font: "IBM Plex Sans", "Segoe UI", sans-serif;
-      --mono: "IBM Plex Mono", ui-monospace, monospace;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1a2332, var(--bg));
-      color: var(--text); font-family: var(--font); line-height: 1.45;
-    }
+    ${sharedCss}
     header.top {
       padding: 1.5rem 1.75rem 1rem; border-bottom: 1px solid var(--border);
       background: linear-gradient(180deg, #121820, transparent);
+      display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-start;
+      justify-content: space-between;
     }
+    header.top .titles { max-width: 52rem; }
     header.top h1 { margin: 0 0 .35rem; font-size: 1.6rem; letter-spacing: .02em; }
-    header.top p { margin: 0; color: var(--muted); max-width: 52rem; }
+    header.top p { margin: 0; color: var(--muted); }
+    header.top form { margin: 0; }
+    header.top button.logout {
+      background: #21262d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: .35rem .7rem; cursor: pointer; font: inherit;
+    }
     main { padding: 1.25rem 1.75rem 3rem; display: grid; gap: 1.5rem; }
     .campaign {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
@@ -173,11 +236,9 @@ export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: st
     .campaign h2 { margin: 0 0 .25rem; font-size: 1.15rem; font-family: var(--mono); }
     .campaign h3 { margin: 1.1rem 0 .4rem; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
     .meta, .hint { color: var(--muted); font-size: .9rem; }
-    a { color: var(--accent); }
     table { width: 100%; border-collapse: collapse; font-size: .88rem; }
     th, td { border: 1px solid var(--border); padding: .4rem .55rem; text-align: left; vertical-align: top; }
     th { background: #21262d; color: var(--muted); font-weight: 600; }
-    code { font-family: var(--mono); font-size: .84em; }
     .ok { color: var(--ok); font-weight: 600; }
     .bad { color: var(--bad); font-weight: 600; }
     .pending { color: var(--pending); font-weight: 600; }
@@ -194,39 +255,28 @@ export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: st
       background: #0d1117; border: 1px solid var(--border); padding: .75rem;
       overflow: auto; max-height: 22rem; font-family: var(--mono); font-size: .78rem;
     }
-    .token-bar {
-      margin-top: .75rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;
-    }
-    .token-bar input {
-      background: #0d1117; border: 1px solid var(--border); color: var(--text);
-      border-radius: 6px; padding: .35rem .55rem; min-width: 16rem; font-family: var(--mono);
-    }
     .empty { color: var(--muted); }
   </style>
 </head>
 <body>
   <header class="top">
-    <h1>Chronos firmware lab</h1>
-    <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
-    <div class="token-bar">
-      <label for="apiToken">API token</label>
-      <input id="apiToken" type="password" value="${tokenValue}" placeholder="${tokenPlaceholder}" autocomplete="off" />
-      <span class="meta">Bearer / X-API-Token = LAB_INGEST_TOKEN</span>
+    <div class="titles">
+      <h1>Chronos firmware lab</h1>
+      <p>Mocked SPECTRE-style hardware validation · automatic CI results + manual QA gate. Demo only — no real bench.</p>
     </div>
+    <form method="post" action="/auth/logout">
+      <button class="logout" type="submit">Sign out</button>
+    </form>
   </header>
   <main>${body}</main>
   <script>
-    const tokenEl = document.getElementById('apiToken');
-    const saved = localStorage.getItem('labApiToken') || localStorage.getItem('labQaToken');
-    if (saved) tokenEl.value = saved;
-    else if (tokenEl.value) localStorage.setItem('labApiToken', tokenEl.value);
-    tokenEl.addEventListener('change', () => localStorage.setItem('labApiToken', tokenEl.value));
-
     async function api(path, opts = {}) {
       const headers = Object.assign({ 'content-type': 'application/json' }, opts.headers || {});
-      const t = tokenEl.value.trim();
-      if (t) headers['authorization'] = 'Bearer ' + t;
-      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const res = await fetch(path, Object.assign({}, opts, { headers, credentials: 'same-origin' }));
+      if (res.status === 401) {
+        location.href = '/login?next=' + encodeURIComponent(location.pathname);
+        return;
+      }
       const text = await res.text();
       let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
       if (!res.ok) {
@@ -261,11 +311,9 @@ export function renderDashboardHtml(campaigns: Campaign[], demoTokenPrefill?: st
         try {
           const data = await api('/api/campaigns/' + id + '/ready', { method: 'POST', body: '{}' });
           status.textContent = data.message || 'Ready';
-          // Persist after refresh even if GitHub returned 502 (no token).
           setTimeout(() => location.reload(), 700);
         } catch (e) {
           status.textContent = e.message;
-          // Still reload so SQLite readyAt / readyDispatch show after partial success paths.
           setTimeout(() => location.reload(), 1200);
         }
       });
@@ -283,12 +331,10 @@ export function renderResultPage(c: Campaign): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Validation · ${esc(c.buildKey)}</title>
   <style>
-    body { margin: 0; font-family: "IBM Plex Sans", sans-serif; background: #0d1117; color: #e6edf3; }
+    ${sharedCss}
     main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem; }
-    a { color: #58a6ff; }
-    .ok { color: #3fb950; } .bad { color: #f85149; } .pending { color: #d29922; }
-    pre { background: #161b22; border: 1px solid #30363d; padding: 1rem; overflow: auto; font-size: .82rem; }
-    code { font-family: ui-monospace, monospace; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); } .pending { color: var(--pending); }
+    pre { background: #161b22; border: 1px solid var(--border); padding: 1rem; overflow: auto; font-size: .82rem; }
   </style>
 </head>
 <body>

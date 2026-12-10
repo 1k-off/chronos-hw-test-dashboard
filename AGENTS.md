@@ -9,7 +9,7 @@ Mocked Chronos firmware lab: GitHub Actions hardware-validation shape + Node HTT
 - **Clean flow:** CI / `mock_supervise` builds a full ingest payload → `POST /api/campaigns`. Lab SQLite stores **only** that copy. Incomplete ingest → **400** (no invent/seed fallbacks in the lab service).
 - **Campaigns:** appear only after ingest with `buildKey`, `headSha`, `workflowRunId` / `checkRunId`, and `autoTests` / `manualTests` / `firmware` / `phases` arrays from the report.
 - **Actions → lab:** Hosted runners cannot hit `127.0.0.1`. Set Actions variable `LAB_BASE_URL=https://ctd.sandbox.ukad.dev` (no trailing slash) + secret `LAB_INGEST_TOKEN` matching the lab process, **or** after a run: `npm run pull:ingest -- --run-id <id>` (downloads artifact + POSTs ingest locally). Proxy SSO must be off for CI; lab auth is API token only.
-- **API auth:** Every `/api/*` route returns **401 JSON** without `LAB_INGEST_TOKEN` (`Authorization: Bearer …`, `X-API-Token`, or `X-Lab-Token`). One token for ingest, reads, manuals, Ready/conclude. HTML `/` and `/results/*` stay open; `/health` stays open.
+- **API auth:** Every `/api/*` needs `LAB_INGEST_TOKEN` via `Authorization: Bearer …`, `X-API-Token`, `X-Lab-Token`, **or** signed-in `lab_auth` cookie. UI: unauthenticated users get `/login`; after sign-in the dashboard has no token field (cookie session). CI keeps using Bearer. `/health` stays open.
 - **Persistence:** SQLite at `LAB_DB_PATH` (compose volume `lab-sqlite` → `/data/lab.sqlite`); statuses survive restart
 - Ready: QA marks manuals PASS → **Ready** → `workflow_dispatch` `conclude-gate.yml` (may 502 without `GITHUB_TOKEN`)
 - Env: `LAB_INGEST_TOKEN` defaults to `demo-ingest-token`; optional `GITHUB_TOKEN`, `READY_SECRET`, `PORT` (8787), `PUBLIC_BASE_URL`

@@ -16,7 +16,7 @@ podman compose up --build
 # or: docker compose up --build
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787). The dashboard stays empty until CI (or local `mock_supervise`) **ingests** a pipeline run. The API token field is prefilled with `demo-ingest-token` for local demos.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → sign in with `LAB_INGEST_TOKEN` (local demo: `demo-ingest-token`). The dashboard stays empty until CI (or local `mock_supervise`) **ingests** a pipeline run.
 
 SQLite is stored on the `lab-sqlite` volume (`LAB_DB_PATH=/data/lab.sqlite`). It holds a **copy of test statuses for ingested campaigns only** — catalog/tests stay in the repo. Statuses **survive container restarts**.
 
@@ -41,7 +41,7 @@ npm run build && npm start
 | Annotation JSON | `/api/campaigns/:id/annotation` + `LAB_INGEST_TOKEN` |
 | Conclude (alias of Ready + optional direct check patch) | `POST /api/campaigns/:id/conclude` + QA bearer |
 
-Unauthenticated `/api/*` returns **401 JSON** (not HTML). Dashboard HTML `/` stays open; API actions use the token field (Bearer `LAB_INGEST_TOKEN`).
+Unauthenticated `/api/*` returns **401 JSON**. Browser UI uses `/login` + HttpOnly `lab_auth` cookie (same `LAB_INGEST_TOKEN`); CI keeps sending Bearer / `X-API-Token`.
 
 Generate a local summary artifact without the lab service:
 
