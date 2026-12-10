@@ -161,14 +161,43 @@ Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`. There is **no** Seed UI or `/ap
 | `.github/workflows/hardware-validation.yml` | Mocked select → hardware (catalog) → report + gate |
 | `.github/workflows/conclude-gate.yml` | Ready / workflow_dispatch: verify lab → patch check success |
 
-### Secrets / variables (after a public lab URL exists)
+### Secrets / variables (for live Actions → lab ingest)
+
+**Hosted GitHub Actions cannot reach `http://127.0.0.1:8787` on your PC.** If `LAB_BASE_URL` is unset or points at localhost, the hardware job still builds artifacts and fails the gate for pending manuals, but the dashboard stays empty until something POSTs ingest.
 
 | Type | Name | Purpose |
 | --- | --- | --- |
-| Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` |
-| Secret | `LAB_QA_TOKEN` | Lab verify from conclude-gate |
-| Variable | `LAB_BASE_URL` | Public lab base URL (no trailing slash) |
+| Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` (match lab env; local demo `demo-ingest-token`) |
+| Secret | `LAB_QA_TOKEN` | Lab verify from conclude-gate (optional for ingest-only) |
+| Variable | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash (not `127.0.0.1`) |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
+
+#### Option A — tunnel (live CI ingest)
+
+1. Keep the lab running locally (`podman compose up` / `npm start` on port 8787).
+2. Expose it with a tunnel, e.g. Cloudflare:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8787
+# → https://<random>.trycloudflare.com
+```
+
+3. Repo → Settings → Secrets and variables → Actions:
+   - Variable `LAB_BASE_URL` = that `https://…` URL (no trailing slash)
+   - Secret `LAB_INGEST_TOKEN` = same value as lab `LAB_INGEST_TOKEN`
+4. Re-run **Hardware Validation**. The hardware job should log `Ingested into lab at …` and the dashboard lists the campaign with red/pending required manuals.
+
+#### Option B — artifact pull (no public URL)
+
+Workflow already uploads `hardware-validation-<run_id>` (includes `ingest-payload.json`). After any run:
+
+```bash
+# lab must be up on 8787
+npm run pull:ingest -- --run-id <github_run_id>
+# or: node scripts/pull-and-ingest.mjs --run-id 48521788296
+```
+
+That downloads the artifact via `gh` and `POST`s `/api/campaigns` to `http://127.0.0.1:8787`.
 
 ## Local smoke test
 

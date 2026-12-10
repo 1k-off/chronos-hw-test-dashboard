@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "mock:summary": "node scripts/mock_supervise.mjs --config .github/hardware-validation/bench.yaml --suite remote --output build/validation-ci",
-    "mock:supervise": "node scripts/mock_supervise.mjs"
+    "mock:supervise": "node scripts/mock_supervise.mjs",
+    "pull:ingest": "node scripts/pull-and-ingest.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

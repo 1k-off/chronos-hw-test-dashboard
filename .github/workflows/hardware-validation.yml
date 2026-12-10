@@ -113,6 +113,12 @@ jobs:
           mkdir -p build/validation-ci candidate
           npm ci --omit=dev
           # Same CLI shape as: python -m chronos_validation supervise --config --suite --output
+          if [ -z "${LAB_BASE_URL:-}" ]; then
+            echo "::warning::LAB_BASE_URL is unset — mock_supervise will not POST /api/campaigns. GitHub Actions cannot reach 127.0.0.1 on your PC. Either (1) expose the lab with cloudflared (or similar) and set variable LAB_BASE_URL + secret LAB_INGEST_TOKEN, or (2) after the run: node scripts/pull-and-ingest.mjs --run-id ${RUN_ID}"
+          elif [[ "${LAB_BASE_URL}" == *"127.0.0.1"* ]] || [[ "${LAB_BASE_URL}" == *"localhost"* ]]; then
+            echo "::warning::LAB_BASE_URL=${LAB_BASE_URL} points at localhost — hosted runners cannot reach your machine. Use a tunnel URL instead, or pull the artifact with scripts/pull-and-ingest.mjs"
+          fi
+
           node scripts/mock_supervise.mjs \
             --config .github/hardware-validation/bench.yaml \
             --suite "$VALIDATION_SUITE" \

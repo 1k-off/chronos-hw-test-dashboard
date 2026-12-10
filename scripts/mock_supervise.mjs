@@ -122,7 +122,14 @@ if (values["lab-base-url"]) {
     }
   } catch (err) {
     console.warn(`Lab ingest skipped: ${err.message}`);
+    console.warn(
+      "GitHub-hosted runners cannot reach 127.0.0.1 on your PC. Set a public LAB_BASE_URL (e.g. cloudflared tunnel) or run: node scripts/pull-and-ingest.mjs --run-id <id>",
+    );
   }
+} else {
+  console.warn(
+    "Lab ingest skipped: --lab-base-url empty (CI: set Actions variable LAB_BASE_URL to a publicly reachable lab URL). Artifact still has ingest-payload.json — pull with scripts/pull-and-ingest.mjs",
+  );
 }
 
 const pending = built.report.summary.counts.manual_pending ?? 0;
