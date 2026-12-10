@@ -16,9 +16,9 @@ podman compose up --build
 # or: docker compose up --build
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787) → **Seed demo campaign**. The QA token field is prefilled with `demo-qa-token` for local demos.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787). The dashboard stays empty until CI (or local `mock_supervise`) **ingests** a pipeline run. The QA token field is prefilled with `demo-qa-token` for local demos.
 
-SQLite is stored on the `lab-sqlite` volume (`LAB_DB_PATH=/data/lab.sqlite`). Campaigns and manual statuses **survive container restarts**.
+SQLite is stored on the `lab-sqlite` volume (`LAB_DB_PATH=/data/lab.sqlite`). It holds a **copy of test statuses for ingested campaigns only** — catalog/tests stay in the repo. Statuses **survive container restarts**.
 
 ## Quick start (Node, no container)
 
@@ -96,8 +96,8 @@ Statuses are **not** pushed into git. Durable flow:
 
 ```text
 CI hardware-validation.yml
-  → mocked autos from tests/catalog.json (PASS)
-  → POST /api/campaigns (ingest full list + pending manuals)
+  → mocked autos from mock_supervise + bench devices (PASS)
+  → POST /api/campaigns (ingest run statuses + pending manuals into SQLite)
   → report job fails / check conclusion=failure while required manuals pending
 
 QA dashboard
@@ -131,27 +131,28 @@ conclude-gate.yml
 | `GITHUB_TOKEN` | *(optional)* | PAT for Ready → `workflow_dispatch` |
 | `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
 | `READY_SECRET` | *(falls back to QA token)* | HMAC secret for `ready_proof` |
-| `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Seed build key |
+| `DEMO_BUILD_KEY` | `esp_node_s/1.5.0.demo` | Default demo CI `buildKey` (ingest / workflow) |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | GitHub target |
 
 ## Demo flow
 
 ```text
-CI (Hardware Validation)
+CI (Hardware Validation)  — only way campaigns appear
   select  → create check hardware-validation-gate (in_progress)
-  hardware → catalog autos, write summary.md + artifact, POST lab ingest
+  hardware → mock_supervise (repo catalog) → summary.md / report.json
+           → POST /api/campaigns (ingest statuses for this run)
   report  → PATCH check conclusion=failure while required manuals pending
             (workflow step also exits non-zero)
 
 QA dashboard
-  mark required manuals PASS (persisted in SQLite)
+  mark required manuals PASS (status copy in SQLite)
   click Ready → dispatch Conclude Gate
 
 Conclude Gate
   fetch campaign from lab → PATCH check conclusion=success
 ```
 
-Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`.
+Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`. There is **no** Seed UI or `/api/seed`.
 
 ## GitHub Actions
 
@@ -174,7 +175,22 @@ Fake Studio `buildKey`: `esp_node_s/1.5.0.demo`.
 ```bash
 podman compose up --build -d
 curl -s http://127.0.0.1:8787/health
-curl -s -X POST http://127.0.0.1:8787/api/seed
+# No /api/seed — campaigns only via ingest (mock_supervise or POST /api/campaigns)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8787/api/seed   # expect 404
+npm ci
+node scripts/mock_supervise.mjs \
+  --config .github/hardware-validation/bench.yaml \
+  --suite remote \
+  --output build/validation-ci \
+  --build-key esp_node_s/1.5.0.demo \
+  --candidate 1.5.0.demo \
+  --head-sha localsmoke \
+  --check-run-id 0 \
+  --workflow-run-url http://127.0.0.1:8787/ \
+  --run-id local-smoke-1 \
+  --manual-qa lab/manual-qa.json \
+  --lab-base-url http://127.0.0.1:8787 \
+  --lab-token demo-ingest-token
 # manuals pending → gate=manuals_pending
 CID=$(curl -s http://127.0.0.1:8787/api/campaigns | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).campaigns[0].id))")
 curl -s -X PATCH -H "Authorization: Bearer demo-qa-token" -H "content-type: application/json" \

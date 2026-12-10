@@ -175,15 +175,3 @@ export function markReady(
   persist(c);
   return c;
 }
-
-export function seedDemo(env: Env): Campaign {
-  return ingestCampaign(env, {
-    buildKey: env.DEMO_BUILD_KEY || "esp_node_s/1.5.0.demo",
-    candidateVersion: DEFAULT_CANDIDATE,
-    releaseVersion: DEFAULT_RELEASE,
-    headSha: "demohead0001",
-    workflowRunId: "local-demo",
-    workflowRunUrl: `${env.PUBLIC_BASE_URL}/`,
-    autoOverall: "PASS",
-  });
-}

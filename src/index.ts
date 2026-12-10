@@ -7,7 +7,6 @@ import {
   ingestCampaign,
   listCampaigns,
   markReady,
-  seedDemo,
   updateManual,
 } from "./store.js";
 import { renderReportJson, renderSummaryMarkdown } from "./summary.js";
@@ -102,11 +101,6 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       policy: hv.policy,
       manualQa: hv.manualQa,
     });
-  }
-
-  if ((pathname === "/api/seed" || pathname === "/api/seed/") && (request.method === "POST" || request.method === "GET")) {
-    const campaign = seedDemo(env);
-    return json({ ok: true, campaign });
   }
 
   if (pathname === "/api/campaigns" && request.method === "GET") {
@@ -227,7 +221,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     const buildKey = decodeBuildKey(resultsMatch[1]);
     const campaign = getByBuildKey(buildKey) || getCampaign(buildKey);
     if (!campaign) {
-      return text(`No campaign for buildKey ${buildKey}. Seed or ingest first.`, 404);
+      return text(`No campaign for buildKey ${buildKey}. Ingest from CI / mock_supervise first.`, 404);
     }
     if (url.searchParams.get("format") === "json") {
       return json({

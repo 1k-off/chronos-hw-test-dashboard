@@ -129,7 +129,7 @@ function campaignCard(c: Campaign): string {
 export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: string): string {
   const body =
     campaigns.length === 0
-      ? `<p class="empty">No campaigns yet. POST /api/campaigns or open <a href="/api/seed">/api/seed</a>.</p>`
+      ? `<p class="empty">No campaigns yet. Campaigns appear only after CI / mock_supervise POSTs <code>/api/campaigns</code> (ingest) for a pipeline run.</p>`
       : campaigns.map(campaignCard).join("\n");
   const qaValue = demoQaPrefill ? esc(demoQaPrefill) : "";
   const qaPlaceholder = demoQaPrefill ? esc(demoQaPrefill) : "LAB_QA_TOKEN";
@@ -211,8 +211,8 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
     <div class="token-bar">
       <label for="qaToken">QA token</label>
       <input id="qaToken" type="password" value="${qaValue}" placeholder="${qaPlaceholder}" autocomplete="off" />
-      <button type="button" id="seedBtn">Seed demo campaign</button>
       <a href="/api/campaigns">JSON API</a>
+      <a href="/api/hardware-validation">catalog</a>
     </div>
   </header>
   <main>${body}</main>
@@ -238,13 +238,6 @@ export function renderDashboardHtml(campaigns: Campaign[], demoQaPrefill?: strin
       }
       return data;
     }
-
-    document.getElementById('seedBtn').addEventListener('click', async () => {
-      try {
-        await api('/api/seed', { method: 'POST' });
-        location.reload();
-      } catch (e) { alert(e.message); }
-    });
 
     document.querySelectorAll('button[data-action]').forEach((btn) => {
       btn.addEventListener('click', async () => {
