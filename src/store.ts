@@ -5,10 +5,10 @@ import {
   demoAutoTests,
   demoFirmwareRows,
   demoPhases,
-} from "./fixtures.js";
-import { getDb } from "./db.js";
-import { annotationFor, recomputeOverall } from "./summary.js";
-import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types.js";
+} from "./fixtures.ts";
+import { getDb } from "./db.ts";
+import { annotationFor, recomputeOverall } from "./summary.ts";
+import type { Campaign, Env, IngestPayload, ManualTest, TestStatus } from "./types.ts";
 
 function uid(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);

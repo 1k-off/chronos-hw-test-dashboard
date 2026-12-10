@@ -1,6 +1,6 @@
-import { loadHardwareValidation } from "./catalog.js";
-import { renderDashboardHtml, renderResultPage } from "./dashboard.js";
-import { dispatchConcludeWorkflow, patchCheckRun } from "./github.js";
+import { loadHardwareValidation } from "./catalog.ts";
+import { renderDashboardHtml, renderResultPage } from "./dashboard.ts";
+import { dispatchConcludeWorkflow, patchCheckRun } from "./github.ts";
 import {
   getByBuildKey,
   getCampaign,
@@ -8,9 +8,9 @@ import {
   listCampaigns,
   markReady,
   updateManual,
-} from "./store.js";
-import { renderReportJson, renderSummaryMarkdown } from "./summary.js";
-import type { Env, IngestPayload, TestStatus } from "./types.js";
+} from "./store.ts";
+import { renderReportJson, renderSummaryMarkdown } from "./summary.ts";
+import type { Env, IngestPayload, TestStatus } from "./types.ts";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data, null, 2), {

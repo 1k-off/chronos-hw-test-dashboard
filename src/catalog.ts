@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
-import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts, TestStatus } from "./types.js";
+import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts, TestStatus } from "./types.ts";
 
 /** SPECTRE-shaped bench.yaml (chronos_validation load_config). */
 export interface BenchConfig {

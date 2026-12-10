@@ -4,8 +4,8 @@ import {
   expandManualTests,
   expandPhases,
   loadHardwareValidation,
-} from "./catalog.js";
-import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts } from "./types.js";
+} from "./catalog.ts";
+import type { AutoTest, FirmwareRow, ManualTest, PhaseCounts } from "./types.ts";
 
 const hv = loadHardwareValidation();
 

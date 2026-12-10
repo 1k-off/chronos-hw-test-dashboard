@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { renderSummaryMarkdown } from "./summary.js";
-import type { Campaign, Env } from "./types.js";
+import { renderSummaryMarkdown } from "./summary.ts";
+import type { Campaign, Env } from "./types.ts";
 
 function ghHeaders(token: string): Record<string, string> {
   return {

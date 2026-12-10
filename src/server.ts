@@ -1,9 +1,9 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { loadHardwareValidation } from "./catalog.js";
-import { defaultDbPath, getDb } from "./db.js";
-import { loadEnv } from "./env.js";
-import { handleRequest } from "./index.js";
+import { loadHardwareValidation } from "./catalog.ts";
+import { defaultDbPath, getDb } from "./db.ts";
+import { loadEnv } from "./env.ts";
+import { handleRequest } from "./index.ts";
 
 const env = loadEnv();
 if (env.LAB_DB_PATH) process.env.LAB_DB_PATH = env.LAB_DB_PATH;

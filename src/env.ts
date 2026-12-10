@@ -1,4 +1,4 @@
-import type { Env } from "./types.js";
+import type { Env } from "./types.ts";
 
 /** Load lab env from process.env (Node / Docker). */
 export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {

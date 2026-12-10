@@ -1,4 +1,4 @@
-import type { Campaign, FirmwareValidationAnnotation, TestStatus } from "./types.js";
+import type { Campaign, FirmwareValidationAnnotation, TestStatus } from "./types.ts";
 
 function boldStatus(s: TestStatus | string): string {
   return `**${s}**`;
