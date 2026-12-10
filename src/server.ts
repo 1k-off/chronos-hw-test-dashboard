@@ -69,7 +69,8 @@ async function onRequest(req: IncomingMessage, res: ServerResponse): Promise<voi
     if (!res.headersSent) {
       res.writeHead(500, { "content-type": "application/json; charset=utf-8" });
     }
-    res.end(JSON.stringify({ error: "internal_error" }));
+    const message = err instanceof Error ? err.message : String(err);
+    res.end(JSON.stringify({ error: "internal_error", message }));
   }
 }
 

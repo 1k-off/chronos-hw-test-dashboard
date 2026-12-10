@@ -11,8 +11,9 @@ import {
   renderGitHubAppSetupHtml,
   renderLoginHtml,
   renderResultPage,
+  renderVersionDetailHtml,
 } from "./dashboard.ts";
-import { dispatchConcludeWorkflow, patchCheckRun } from "./github.ts";
+import { patchCheckRun, rerunFailedWorkflowJobs } from "./github.ts";
 import {
   buildAppManifest,
   consumeSetupState,
@@ -200,6 +201,22 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     );
   }
 
+  const versionMatch = /^\/versions\/([^/]+)\/?$/.exec(pathname);
+  if (versionMatch && request.method === "GET") {
+    const denied = requireUiAuth(request, env, pathname);
+    if (denied) return denied;
+    const id = decodeBuildKey(versionMatch[1]);
+    const campaign = getCampaign(id) || getByBuildKey(id);
+    if (!campaign) {
+      return text(`No version ${id}. Ingest from CI / mock_supervise first.`, 404, "text/plain; charset=utf-8");
+    }
+    return text(
+      renderVersionDetailHtml(campaign, {
+        githubAppConfigured: hasGitHubAppCredentials(env),
+      }),
+    );
+  }
+
   if (pathname === "/setup/github-app" && request.method === "GET") {
     const denied = requireUiAuth(request, env, pathname);
     if (denied) return denied;
@@ -382,7 +399,8 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         );
       }
 
-      const dispatched = await dispatchConcludeWorkflow(env, campaign);
+      // Re-run failed jobs on the SAME Hardware Validation run (not a new Conclude Gate).
+      const dispatched = await rerunFailedWorkflowJobs(env, campaign);
       const saved = markReady(campaign.id, {
         ok: dispatched.ok,
         at: new Date().toISOString(),
@@ -392,8 +410,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         body: dispatched.body,
       });
 
+      // Optional direct check patch (legacy /conclude?also_patch=1). Prefer same-run report job.
       let checkPatch: Awaited<ReturnType<typeof patchCheckRun>> | undefined;
-      if (action === "conclude" || url.searchParams.get("also_patch") === "1") {
+      if (url.searchParams.get("also_patch") === "1") {
         checkPatch = await patchCheckRun(env, saved ?? campaign, "success");
       }
 

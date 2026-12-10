@@ -3,13 +3,15 @@
 # Gate check name: hardware-validation-gate
 #
 # Manual QA: after automatic mocks PASS, required manuals in the lab service
-# keep the gate conclusion=failure until conclude-gate.yml (or lab /conclude) runs.
+# keep the gate conclusion=failure. QA marks manuals PASS in the lab, then
+# Ready re-runs failed jobs on THIS SAME run; report re-queries the lab and
+# can conclude success.
 
 name: Hardware Validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev, develop]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -38,7 +40,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: chronos-mock-hardware-bench
+  group: chronos-mock-hardware-bench-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,6 +51,7 @@ jobs:
       head_sha: ${{ steps.gate.outputs.head_sha }}
       build_key: ${{ steps.gate.outputs.build_key }}
       candidate: ${{ steps.gate.outputs.candidate }}
+      git_ref: ${{ steps.gate.outputs.git_ref }}
     steps:
       - name: Create hardware-validation-gate (in_progress)
         id: gate
@@ -59,6 +62,7 @@ jobs:
           WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BUILD_KEY: ${{ inputs.build_key || vars.DEMO_BUILD_KEY || 'esp_node_s/1.5.0.demo' }}
           CANDIDATE: ${{ inputs.candidate_version || '1.5.0.demo' }}
+          GIT_REF: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           # Soft-fail create when Checks API unavailable (fork / missing perm) — still run mocks.
@@ -80,6 +84,7 @@ jobs:
             echo "head_sha=${HEAD_SHA}"
             echo "build_key=${BUILD_KEY}"
             echo "candidate=${CANDIDATE}"
+            echo "git_ref=${GIT_REF}"
           } >> "$GITHUB_OUTPUT"
 
   hardware:
@@ -100,6 +105,7 @@ jobs:
           CANDIDATE: ${{ needs.select.outputs.candidate }}
           HEAD_SHA: ${{ needs.select.outputs.head_sha }}
           CHECK_ID: ${{ needs.select.outputs.check_id }}
+          GIT_REF: ${{ needs.select.outputs.git_ref }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # Prefer Actions *variable* LAB_BASE_URL; fall back if someone stored it as a secret by mistake.
@@ -134,6 +140,8 @@ jobs:
             --head-sha "$HEAD_SHA" \
             --check-run-id "$CHECK_ID" \
             --workflow-run-url "$RUN_URL" \
+            --github-run-id "$RUN_ID" \
+            --git-ref "$GIT_REF" \
             --manual-qa lab/manual-qa.json \
             --lab-base-url "${LAB_BASE_URL:-}" \
             --lab-token "${LAB_INGEST_TOKEN:-}"
@@ -143,7 +151,7 @@ jobs:
           echo "campaign_id=$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json")).get("campaign_id",""))')" >> "$GITHUB_OUTPUT"
           echo "auto_ok=true" >> "$GITHUB_OUTPUT"
           if [ "$(python3 -c 'import json;print(json.load(open("build/validation-ci/report.json"))["summary"]["counts"]["manual_pending"])')" != "0" ]; then
-            echo "::warning::Automatic tests PASS but required manuals pending — report job will fail the gate."
+            echo "::warning::Automatic tests PASS but required manuals pending — report job will fail the gate until QA Ready re-runs this same run."
           fi
 
       - name: Upload hardware-validation artifact
@@ -175,31 +183,95 @@ jobs:
           name: hardware-validation-${{ github.run_id }}
           path: results
 
-      - name: Complete gate (failure while manuals pending)
+      - name: Complete gate (re-query lab on re-run)
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           CHECK_ID: ${{ needs.select.outputs.check_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
           HARDWARE_RESULT: ${{ needs.hardware.result }}
           MANUALS_PENDING: ${{ needs.hardware.outputs.manuals_pending }}
+          CAMPAIGN_ID: ${{ needs.hardware.outputs.campaign_id }}
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL || secrets.LAB_BASE_URL }}
+          LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, subprocess, sys
+          import json, os, pathlib, subprocess, sys, urllib.error, urllib.request
+
+          def lab_get(path: str):
+              base = (os.environ.get("LAB_BASE_URL") or "").rstrip("/")
+              token = os.environ.get("LAB_INGEST_TOKEN") or ""
+              if not base or not token:
+                  return None
+              req = urllib.request.Request(
+                  f"{base}{path}",
+                  headers={
+                      "authorization": f"Bearer {token}",
+                      "accept": "application/json",
+                      "user-agent": "chronos-hw-report",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as res:
+                      return json.load(res)
+              except Exception as err:
+                  print(f"Lab query failed ({path}): {err}")
+                  return None
+
           check_id = os.environ.get("CHECK_ID") or ""
           hw = os.environ.get("HARDWARE_RESULT", "failure")
           try:
               pending = int(os.environ.get("MANUALS_PENDING") or "1")
           except ValueError:
               pending = 1
+
+          # On Ready re-run, hardware often does not re-run — job outputs stay stale.
+          # Re-query the lab for the live gate / manuals state for THIS Actions run.
+          run_id = os.environ.get("RUN_ID") or ""
+          campaign_id = os.environ.get("CAMPAIGN_ID") or ""
+          lab_campaign = None
+          listing = lab_get("/api/campaigns")
+          if listing and isinstance(listing.get("campaigns"), list):
+              for c in listing["campaigns"]:
+                  if run_id and str(c.get("githubRunId") or "") == str(run_id):
+                      lab_campaign = c
+                      break
+                  if campaign_id and str(c.get("id") or "") == str(campaign_id):
+                      lab_campaign = c
+          if lab_campaign is None and campaign_id:
+              detail = lab_get(f"/api/campaigns/{campaign_id}")
+              if detail and isinstance(detail.get("campaign"), dict):
+                  lab_campaign = detail["campaign"]
+
+          if lab_campaign:
+              gate = lab_campaign.get("gate")
+              manuals = lab_campaign.get("manualTests") or []
+              pending = sum(
+                  1
+                  for m in manuals
+                  if m.get("required") and m.get("status") != "PASS"
+              )
+              print(
+                  f"Lab campaign {lab_campaign.get('id')}: gate={gate} manuals_pending={pending} "
+                  f"gitRef={lab_campaign.get('gitRef')} githubRunId={lab_campaign.get('githubRunId')}"
+              )
+              if gate == "passed" and pending == 0:
+                  pending = 0
+              elif gate == "failed":
+                  pending = max(pending, 1)
+
           # Auto mocks must succeed AND no required manuals pending for success.
           success = hw == "success" and pending == 0
           conclusion = "success" if success else "failure"
           summary = (
               f"[Workflow run]({os.environ['RUN_URL']}). "
-              + ("All automatic + required manual tests PASS." if success
-                 else f"Gate held: hardware={hw}, required manuals pending={pending}. "
-                      "Mark manuals PASS in the lab dashboard, then run Conclude Gate.")
+              + (
+                  "All automatic + required manual tests PASS."
+                  if success
+                  else f"Gate held: hardware={hw}, required manuals pending={pending}. "
+                  "Mark manuals PASS in the lab dashboard, then Ready to re-run failed jobs on this same run."
+              )
           )
           output = {"title": f"Hardware validation {conclusion}", "summary": summary}
           path = pathlib.Path("results/summary.md")
@@ -216,8 +288,15 @@ jobs:
               sys.exit(0 if success else 1)
           payload = {"status": "completed", "conclusion": conclusion, "output": output}
           subprocess.run(
-              ["gh", "api", "--method", "PATCH",
-               f"repos/{os.environ['REPOSITORY']}/check-runs/{check_id}", "--input", "-"],
+              [
+                  "gh",
+                  "api",
+                  "--method",
+                  "PATCH",
+                  f"repos/{os.environ['REPOSITORY']}/check-runs/{check_id}",
+                  "--input",
+                  "-",
+              ],
               input=json.dumps(payload).encode(),
               check=True,
           )
