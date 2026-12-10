@@ -107,15 +107,26 @@ export async function patchCheckRun(
 }
 
 /**
- * Dispatch conclude-gate.yml so Actions can re-verify lab statuses and PATCH the check-run.
- * Uses GitHub App installation token when configured, else GITHUB_TOKEN.
+ * Re-run failed jobs on the same Hardware Validation Actions run.
+ * After QA marks manuals PASS, the report job re-checks the lab and can go green.
  */
-export async function dispatchConcludeWorkflow(
+export async function rerunFailedWorkflowJobs(
   env: Env,
   campaign: Campaign,
 ): Promise<{ ok: boolean; message: string; status?: number; body?: unknown; workflow: string; proof: string }> {
-  const workflow = env.CONCLUDE_WORKFLOW || "conclude-gate.yml";
   const proof = makeReadyProof(env, campaign);
+  const workflow = "Hardware Validation";
+  const runId = campaign.githubRunId?.trim();
+
+  if (!runId) {
+    return {
+      ok: false,
+      workflow,
+      proof,
+      message:
+        "Campaign has no githubRunId — cannot re-run the same pipeline. Re-ingest from a new Actions run that sends githubRunId.",
+    };
+  }
 
   const auth = await requireGitHubApiToken(env);
   if (!auth.token) {
@@ -129,23 +140,10 @@ export async function dispatchConcludeWorkflow(
 
   const owner = env.GITHUB_OWNER;
   const repo = env.GITHUB_REPO;
-  const url = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
-  const payload = {
-    ref: "main",
-    inputs: {
-      lab_campaign_id: campaign.id,
-      check_run_id: campaign.checkRunId || "",
-      head_sha: campaign.headSha || "",
-      build_key: campaign.buildKey,
-      ready_proof: proof,
-      force_success: "false",
-    },
-  };
-
+  const url = `https://api.github.com/repos/${owner}/${repo}/actions/runs/${encodeURIComponent(runId)}/rerun-failed-jobs`;
   const res = await fetch(url, {
     method: "POST",
     headers: ghHeaders(auth.token),
-    body: JSON.stringify(payload),
   });
 
   const bodyText = await res.text();
@@ -158,13 +156,16 @@ export async function dispatchConcludeWorkflow(
     }
   }
 
-  if (res.status === 204 || res.ok) {
+  if (res.status === 201 || res.status === 204 || res.ok) {
+    const runUrl =
+      campaign.workflowRunUrl ||
+      `https://github.com/${owner}/${repo}/actions/runs/${runId}`;
     return {
       ok: true,
       status: res.status,
       workflow,
       proof,
-      message: `Dispatched ${workflow} for campaign ${campaign.id}`,
+      message: `Re-ran failed jobs on Hardware Validation run ${runId} (${runUrl})`,
       body,
     };
   }
@@ -174,7 +175,15 @@ export async function dispatchConcludeWorkflow(
     status: res.status,
     workflow,
     proof,
-    message: `GitHub workflow_dispatch ${res.status}`,
+    message: `GitHub rerun-failed-jobs ${res.status}`,
     body,
   };
+}
+
+/** @deprecated Prefer rerunFailedWorkflowJobs — kept for manual/tools. */
+export async function dispatchConcludeWorkflow(
+  env: Env,
+  campaign: Campaign,
+): Promise<{ ok: boolean; message: string; status?: number; body?: unknown; workflow: string; proof: string }> {
+  return rerunFailedWorkflowJobs(env, campaign);
 }

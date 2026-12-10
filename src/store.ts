@@ -43,10 +43,31 @@ export function getCampaign(id: string): Campaign | undefined {
 }
 
 export function getByBuildKey(buildKey: string): Campaign | undefined {
-  const row = getDb()
-    .prepare(`SELECT payload FROM campaigns WHERE build_key = ?`)
-    .get(buildKey) as { payload: string } | undefined;
-  return row ? rowToCampaign(row.payload) : undefined;
+  // Latest campaign for this buildKey (Studio resultUrl compatibility).
+  const rows = listCampaigns().filter((c) => c.buildKey === buildKey);
+  return rows[0];
+}
+
+export function getByGithubRunId(githubRunId: string): Campaign | undefined {
+  return listCampaigns().find((c) => c.githubRunId === githubRunId);
+}
+
+export function findExistingCampaign(payload: IngestPayload): Campaign | undefined {
+  if (payload.githubRunId) {
+    const byRun = getByGithubRunId(payload.githubRunId);
+    if (byRun) return byRun;
+  }
+  if (payload.gitRef) {
+    return listCampaigns().find(
+      (c) => c.buildKey === payload.buildKey && c.gitRef === payload.gitRef && !payload.githubRunId,
+    );
+  }
+  return getByBuildKey(payload.buildKey);
+}
+
+export function versionUrlFor(env: Env, campaignId: string): string {
+  const base = env.PUBLIC_BASE_URL.replace(/\/$/, "");
+  return `${base}/versions/${encodeURIComponent(campaignId)}`;
 }
 
 export function resultUrlFor(env: Env, buildKey: string): string {
@@ -57,6 +78,7 @@ export function resultUrlFor(env: Env, buildKey: string): string {
 /**
  * Persist a CI ingest payload as-is. Lab never invents tests/devices/phases —
  * those come from mock_supervise / Actions only.
+ * Identity: prefer githubRunId (one campaign per Actions run).
  */
 export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
   const now = new Date().toISOString();
@@ -76,7 +98,7 @@ export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
     updatedAt: m.updatedAt,
   }));
 
-  const existing = getByBuildKey(buildKey);
+  const existing = findExistingCampaign(payload);
   const id = existing?.id ?? uid();
   const campaign: Campaign = {
     id,
@@ -84,10 +106,12 @@ export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
     candidateVersion: candidate,
     releaseVersion: release,
     headSha: payload.headSha,
+    gitRef: payload.gitRef ?? existing?.gitRef,
+    githubRunId: payload.githubRunId ?? existing?.githubRunId,
     checkRunId: payload.checkRunId ?? existing?.checkRunId,
     workflowRunId: payload.workflowRunId ?? existing?.workflowRunId,
     workflowRunUrl: payload.workflowRunUrl ?? existing?.workflowRunUrl,
-    resultUrl: resultUrlFor(env, buildKey),
+    resultUrl: versionUrlFor(env, id),
     scope: payload.scope ?? "hardware_campaign",
     devicesAvailable: payload.devicesAvailable ?? firmware.length,
     devicesExcluded: payload.devicesExcluded ?? 0,
@@ -108,6 +132,10 @@ export function ingestCampaign(env: Env, payload: IngestPayload): Campaign {
 
   recomputeOverall(campaign);
   campaign.annotation = annotationFor(campaign);
+  // Studio-facing annotation still exposes stable /results/{buildKey} plus version URL.
+  if (campaign.annotation) {
+    campaign.annotation.validationResultUrl = resultUrlFor(env, buildKey);
+  }
   persist(campaign);
   return campaign;
 }
@@ -141,7 +169,6 @@ export function updateManual(
   test.updatedAt = new Date().toISOString();
   if (details !== undefined) test.details = details;
   c.updatedAt = test.updatedAt;
-  // Clearing manuals after Ready should allow a new Ready cycle.
   if (status !== "PASS") {
     c.readyAt = undefined;
     c.readyDispatch = undefined;

@@ -1,6 +1,7 @@
-# Conclude hardware-validation-gate after QA clicks Ready on the lab dashboard.
-# Durable path: statuses live in lab SQLite; this workflow fetches them and PATCHes the check-run.
-# Triggered by lab POST /api/campaigns/:id/ready → workflow_dispatch (or manually).
+# LEGACY / manual escape hatch.
+# Happy path: lab Ready → rerun-failed-jobs on the SAME Hardware Validation run;
+# that report job re-queries the lab and concludes the check.
+# Keep this workflow for one-off manual conclude if needed.
 
 name: Conclude Gate
 

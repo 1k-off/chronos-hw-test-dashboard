@@ -54,6 +54,10 @@ export interface Campaign {
   candidateVersion: string;
   releaseVersion: string;
   headSha: string;
+  /** Git branch / ref name (e.g. main, feat/foo) — versions differ by ref. */
+  gitRef?: string;
+  /** Numeric GitHub Actions run id — Ready re-runs failed jobs on this run. */
+  githubRunId?: string;
   checkRunId?: string;
   workflowRunId?: string;
   workflowRunUrl?: string;
@@ -74,7 +78,7 @@ export interface Campaign {
   updatedAt: string;
   /** ISO time when QA clicked Ready (manuals already PASS). */
   readyAt?: string;
-  /** Last GitHub workflow_dispatch attempt for conclude-gate. */
+  /** Last Ready action (re-run failed jobs on the same Hardware Validation run). */
   readyDispatch?: {
     ok: boolean;
     at: string;
@@ -102,6 +106,8 @@ export interface IngestPayload {
   candidateVersion: string;
   releaseVersion?: string;
   headSha: string;
+  gitRef?: string;
+  githubRunId?: string;
   checkRunId?: string;
   workflowRunId?: string;
   workflowRunUrl?: string;
