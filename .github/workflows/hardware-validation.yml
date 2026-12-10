@@ -102,7 +102,8 @@ jobs:
           CHECK_ID: ${{ needs.select.outputs.check_id }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          # Prefer Actions *variable* LAB_BASE_URL; fall back if someone stored it as a secret by mistake.
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL || secrets.LAB_BASE_URL }}
           LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
           VALIDATION_SUITE: ${{ inputs.suite || vars.SPECTRE_VALIDATION_SUITE || 'remote' }}
         run: |
@@ -114,7 +115,7 @@ jobs:
           npm ci --omit=dev
           # Same CLI shape as: python -m chronos_validation supervise --config --suite --output
           if [ -z "${LAB_BASE_URL:-}" ]; then
-            echo "::warning::LAB_BASE_URL is unset — mock_supervise will not POST /api/campaigns. Set Actions variable LAB_BASE_URL (e.g. https://ctd.sandbox.ukad.dev) + secret LAB_INGEST_TOKEN matching the lab, or after the run: node scripts/pull-and-ingest.mjs --run-id ${RUN_ID}"
+            echo "::warning::LAB_BASE_URL is unset — mock_supervise will not POST /api/campaigns. Set Actions *variable* (not secret) LAB_BASE_URL=https://ctd.sandbox.ukad.dev + secret LAB_INGEST_TOKEN, or after the run: node scripts/pull-and-ingest.mjs --run-id ${RUN_ID}"
           elif [[ "${LAB_BASE_URL}" == *"127.0.0.1"* ]] || [[ "${LAB_BASE_URL}" == *"localhost"* ]]; then
             echo "::warning::LAB_BASE_URL=${LAB_BASE_URL} points at localhost — hosted runners cannot reach your machine. Use the public lab URL instead, or pull the artifact with scripts/pull-and-ingest.mjs"
           fi

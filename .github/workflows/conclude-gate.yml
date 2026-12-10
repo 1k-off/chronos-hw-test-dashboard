@@ -50,7 +50,7 @@ jobs:
       - name: Verify manuals via lab service
         id: verify
         env:
-          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL || secrets.LAB_BASE_URL }}
           LAB_INGEST_TOKEN: ${{ secrets.LAB_INGEST_TOKEN }}
           CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
           BUILD_KEY: ${{ inputs.build_key }}
@@ -115,7 +115,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SUMMARY_PATH: ${{ steps.verify.outputs.summary_path }}
           BUILD_KEY: ${{ steps.verify.outputs.build_key || inputs.build_key }}
-          LAB_BASE_URL: ${{ vars.LAB_BASE_URL }}
+          LAB_BASE_URL: ${{ vars.LAB_BASE_URL || secrets.LAB_BASE_URL }}
           CAMPAIGN_ID: ${{ inputs.lab_campaign_id }}
         run: |
           python3 - <<'PY'

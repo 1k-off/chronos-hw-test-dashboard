@@ -173,7 +173,7 @@ Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `
 | --- | --- | --- |
 | Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` (match lab env; local demo `demo-ingest-token`) |
 | Secret | `LAB_INGEST_TOKEN` | Bearer for conclude-gate lab verify + QA mutations (match lab; local demo `demo-ingest-token`) |
-| Variable | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash — `https://ctd.sandbox.ukad.dev` |
+| **Variable** (not Secret) | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash — `https://ctd.sandbox.ukad.dev` |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
 
 #### Option A — public reverse proxy (live CI ingest)
