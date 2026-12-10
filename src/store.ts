@@ -53,14 +53,13 @@ export function getByGithubRunId(githubRunId: string): Campaign | undefined {
 }
 
 export function findExistingCampaign(payload: IngestPayload): Campaign | undefined {
+  // One campaign per Actions run when githubRunId is present.
   if (payload.githubRunId) {
-    const byRun = getByGithubRunId(payload.githubRunId);
-    if (byRun) return byRun;
+    return getByGithubRunId(payload.githubRunId);
   }
+  // Local / legacy ingest without run id: reuse latest matching buildKey+gitRef.
   if (payload.gitRef) {
-    return listCampaigns().find(
-      (c) => c.buildKey === payload.buildKey && c.gitRef === payload.gitRef && !payload.githubRunId,
-    );
+    return listCampaigns().find((c) => c.buildKey === payload.buildKey && c.gitRef === payload.gitRef);
   }
   return getByBuildKey(payload.buildKey);
 }
