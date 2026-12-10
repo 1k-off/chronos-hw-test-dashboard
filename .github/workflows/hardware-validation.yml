@@ -115,9 +115,9 @@ jobs:
           npm ci --omit=dev
           # Same CLI shape as: python -m chronos_validation supervise --config --suite --output
           if [ -z "${LAB_BASE_URL:-}" ]; then
-            echo "::warning::LAB_BASE_URL is unset — mock_supervise will not POST /api/campaigns. Set Actions *variable* (not secret) LAB_BASE_URL=https://ctd.sandbox.ukad.dev + secret LAB_INGEST_TOKEN, or after the run: node scripts/pull-and-ingest.mjs --run-id ${RUN_ID}"
+            echo "::warning::LAB_BASE_URL is unset — mock_supervise will not POST /api/campaigns. Set Actions *variable* (not secret) LAB_BASE_URL=https://ctd.sandbox.ukad.dev + secret LAB_INGEST_TOKEN"
           elif [[ "${LAB_BASE_URL}" == *"127.0.0.1"* ]] || [[ "${LAB_BASE_URL}" == *"localhost"* ]]; then
-            echo "::warning::LAB_BASE_URL=${LAB_BASE_URL} points at localhost — hosted runners cannot reach your machine. Use the public lab URL instead, or pull the artifact with scripts/pull-and-ingest.mjs"
+            echo "::warning::LAB_BASE_URL=${LAB_BASE_URL} points at localhost — hosted runners cannot reach your machine. Use the public lab URL (https://ctd.sandbox.ukad.dev)"
           fi
           if [ -n "${LAB_BASE_URL:-}" ] && [ -z "${LAB_INGEST_TOKEN:-}" ]; then
             echo "::warning::LAB_INGEST_TOKEN is unset — lab POST /api/campaigns will return 401 JSON"

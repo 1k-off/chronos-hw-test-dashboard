@@ -1,21 +1,30 @@
 #!/usr/bin/env node
 /**
  * Download a Hardware Validation artifact from GitHub Actions and POST ingest
- * to a local (or reachable) lab. Use when CI cannot reach LAB_BASE_URL
- * (e.g. lab only on 127.0.0.1 — Actions never reaches the user's PC).
+ * to a local (or reachable) lab.
+ *
+ * DISABLED by default — live path is CI → LAB_BASE_URL ingest only.
+ * Kept for emergency use: set ALLOW_PULL_INGEST=1 to run.
  *
  * Requires: gh CLI authenticated to the repo.
  *
- * Usage:
- *   node scripts/pull-and-ingest.mjs --run-id 48521788296
- *   node scripts/pull-and-ingest.mjs --run-id 48521788296 --lab-base-url http://127.0.0.1:8787
- *   node scripts/pull-and-ingest.mjs --from-dir build/from-run-48521788296
+ * Usage (only when re-enabled):
+ *   ALLOW_PULL_INGEST=1 node scripts/pull-and-ingest.mjs --run-id 48521788296
+ *   ALLOW_PULL_INGEST=1 npm run pull:ingest -- --run-id 48521788296
  */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+
+if (process.env.ALLOW_PULL_INGEST?.trim() !== "1") {
+  console.error(
+    "pull-and-ingest is disabled. Campaigns must arrive via CI POST to LAB_BASE_URL.\n" +
+      "To force-enable this script: ALLOW_PULL_INGEST=1 npm run pull:ingest -- --run-id <id>",
+  );
+  process.exit(1);
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");

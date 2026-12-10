@@ -171,32 +171,20 @@ Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `
 
 | Type | Name | Purpose |
 | --- | --- | --- |
-| Secret | `LAB_INGEST_TOKEN` | Bearer when CI posts to lab `POST /api/campaigns` (match lab env; local demo `demo-ingest-token`) |
-| Secret | `LAB_INGEST_TOKEN` | Bearer for conclude-gate lab verify + QA mutations (match lab; local demo `demo-ingest-token`) |
+| Secret | `LAB_INGEST_TOKEN` | Bearer for ingest + conclude-gate + QA mutations (match lab; demo `demo-ingest-token`) |
 | **Variable** (not Secret) | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash — `https://ctd.sandbox.ukad.dev` |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
 
-#### Option A — public reverse proxy (live CI ingest)
+#### Live CI ingest (required)
 
 1. Keep the lab running locally (`podman compose up` / `npm run dev` / `npm start` on port 8787) with `LAB_INGEST_TOKEN` set (default in `.env.example`).
 2. Expose it at `https://ctd.sandbox.ukad.dev` (user reverse proxy). **Turn off SSO** on that host so Actions reaches the lab; the lab enforces tokens on `/api/*`.
 3. Repo → Settings → Secrets and variables → Actions:
    - Variable `LAB_BASE_URL` = `https://ctd.sandbox.ukad.dev` (no trailing slash; workflows strip `/` if present)
    - Secret `LAB_INGEST_TOKEN` = same value as lab `LAB_INGEST_TOKEN` (demo: `demo-ingest-token`)
-   - Secret `LAB_INGEST_TOKEN` = same value as lab `LAB_INGEST_TOKEN` (demo: `demo-ingest-token`)
 4. Re-run **Hardware Validation**. The hardware job should log `Ingested into lab at …` and the dashboard lists the campaign with red/pending required manuals.
 
-#### Option B — artifact pull (no public URL)
-
-Workflow already uploads `hardware-validation-<run_id>` (includes `ingest-payload.json`). After any run:
-
-```bash
-# lab must be up on 8787
-npm run pull:ingest -- --run-id <github_run_id>
-# or: node scripts/pull-and-ingest.mjs --run-id 48521788296
-```
-
-That downloads the artifact via `gh` and `POST`s `/api/campaigns` to `http://127.0.0.1:8787`.
+Manual artifact pull (`npm run pull:ingest`) is **disabled** (script kept; only `ALLOW_PULL_INGEST=1` re-enables it).
 
 ## Local smoke test
 
