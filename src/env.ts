@@ -12,7 +12,6 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
     GITHUB_OWNER: env.GITHUB_OWNER?.trim() || "1k-off",
     GITHUB_REPO: env.GITHUB_REPO?.trim() || "chronos-hw-test-dashboard",
     CHECK_NAME: env.CHECK_NAME?.trim() || "hardware-validation-gate",
-    CONCLUDE_WORKFLOW: env.CONCLUDE_WORKFLOW?.trim() || "conclude-gate.yml",
     READY_SECRET: emptyToUndef(env.READY_SECRET),
     // Local / compose demo defaults (match .env.example). Override or clear for production.
     LAB_INGEST_TOKEN: emptyToUndef(env.LAB_INGEST_TOKEN) ?? "demo-ingest-token",

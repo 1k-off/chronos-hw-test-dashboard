@@ -13,7 +13,7 @@ import {
   renderResultPage,
   renderVersionDetailHtml,
 } from "./dashboard.ts";
-import { patchCheckRun, rerunFailedWorkflowJobs } from "./github.ts";
+import { rerunFailedWorkflowJobs } from "./github.ts";
 import {
   buildAppManifest,
   consumeSetupState,
@@ -348,7 +348,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   const campaignMatch =
-    /^\/api\/campaigns\/([^/]+)(?:\/(manual|conclude|ready|annotation|report\.json|summary\.md)(?:\/([^/]+))?)?$/.exec(
+    /^\/api\/campaigns\/([^/]+)(?:\/(manual|ready|annotation|report\.json|summary\.md)(?:\/([^/]+))?)?$/.exec(
       pathname,
     );
   if (campaignMatch) {
@@ -387,19 +387,19 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       return json({ ok: true, campaign: updated });
     }
 
-    if ((action === "ready" || action === "conclude") && request.method === "POST") {
+    if (action === "ready" && request.method === "POST") {
       if (campaign.gate !== "passed") {
         return json(
           {
             error: "manuals_pending_or_failed",
-            message: "All required manual tests must be PASS before Ready / conclude.",
+            message: "All required manual tests must be PASS before Ready.",
             campaign,
           },
           409,
         );
       }
 
-      // Re-run failed jobs on the SAME Hardware Validation run (not a new Conclude Gate).
+      // Re-run failed jobs on the SAME Hardware Validation run.
       const dispatched = await rerunFailedWorkflowJobs(env, campaign);
       const saved = markReady(campaign.id, {
         ok: dispatched.ok,
@@ -410,28 +410,16 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
         body: dispatched.body,
       });
 
-      // Optional direct check patch (legacy /conclude?also_patch=1). Prefer same-run report job.
-      let checkPatch: Awaited<ReturnType<typeof patchCheckRun>> | undefined;
-      if (url.searchParams.get("also_patch") === "1") {
-        checkPatch = await patchCheckRun(env, saved ?? campaign, "success");
-      }
-
-      const ok = dispatched.ok || Boolean(checkPatch?.ok);
       return json(
         {
-          ok,
+          ok: dispatched.ok,
           ready: true,
           dispatch: dispatched,
-          checkPatch,
           proof: dispatched.proof,
           campaign: saved ?? campaign,
-          message: dispatched.ok
-            ? dispatched.message
-            : checkPatch?.ok
-              ? checkPatch.message
-              : dispatched.message,
+          message: dispatched.message,
         },
-        ok ? 200 : 502,
+        dispatched.ok ? 200 : 502,
       );
     }
   }

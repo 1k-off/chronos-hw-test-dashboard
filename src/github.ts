@@ -179,11 +179,3 @@ export async function rerunFailedWorkflowJobs(
     body,
   };
 }
-
-/** @deprecated Prefer rerunFailedWorkflowJobs — kept for manual/tools. */
-export async function dispatchConcludeWorkflow(
-  env: Env,
-  campaign: Campaign,
-): Promise<{ ok: boolean; message: string; status?: number; body?: unknown; workflow: string; proof: string }> {
-  return rerunFailedWorkflowJobs(env, campaign);
-}

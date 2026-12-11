@@ -36,67 +36,99 @@ function displayRef(ref?: string): string {
   return ref.replace(/^refs\/heads\//, "");
 }
 
+const fontLinks = `
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+`;
+
 const sharedCss = `
     :root {
-      --bg: #0d1117;
-      --panel: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --ok: #3fb950;
-      --bad: #f85149;
-      --pending: #d29922;
-      --accent: #58a6ff;
+      --bg: #111318;
+      --panel: #181b21;
+      --elevated: #1e2229;
+      --border: #2a2f38;
+      --text: #e8eaed;
+      --muted: #9aa3af;
+      --ok: #3dd68c;
+      --bad: #f07178;
+      --pending: #e6b450;
+      --accent: #6cb6ff;
       --font: "IBM Plex Sans", "Segoe UI", sans-serif;
       --mono: "IBM Plex Mono", ui-monospace, monospace;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #1a2332, var(--bg));
-      color: var(--text); font-family: var(--font); line-height: 1.45;
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
-    a { color: var(--accent); }
-    code { font-family: var(--mono); font-size: .84em; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); font-size: .86em; }
 `;
 
 const shellCss = `
     header.top {
-      padding: 1.5rem 1.75rem 1rem; border-bottom: 1px solid var(--border);
-      background: linear-gradient(180deg, #121820, transparent);
-      display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-start;
+      padding: 1.35rem 1.75rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: flex-start;
       justify-content: space-between;
     }
-    header.top .titles { max-width: 52rem; }
-    header.top h1 { margin: 0 0 .35rem; font-size: 1.6rem; letter-spacing: .02em; }
-    header.top p { margin: 0; color: var(--muted); }
+    header.top .titles { max-width: 44rem; }
+    header.top h1 {
+      margin: 0 0 .25rem; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.01em;
+    }
+    header.top p { margin: 0; color: var(--muted); font-size: .92rem; }
     header.top .actions-top { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
     header.top form { margin: 0; }
     header.top button.logout {
-      background: #21262d; color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: .35rem .7rem; cursor: pointer; font: inherit;
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 6px; padding: .35rem .75rem; cursor: pointer; font: inherit; font-size: .88rem;
     }
-    main { padding: 1.25rem 1.75rem 3rem; }
+    header.top button.logout:hover { color: var(--text); border-color: #3d4450; }
+    main { padding: 1.5rem 1.75rem 3rem; max-width: 1100px; }
     .ok { color: var(--ok); font-weight: 600; }
     .bad { color: var(--bad); font-weight: 600; }
     .pending { color: var(--pending); font-weight: 600; }
     .badge {
-      display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .04em;
-      padding: .35rem .65rem; border-radius: 6px; border: 1px solid var(--border);
-      background: #21262d; text-transform: uppercase;
+      display: inline-block; font-size: .72rem; font-weight: 600; letter-spacing: .03em;
+      padding: .3rem .55rem; border-radius: 4px; background: var(--elevated); color: var(--muted);
+      text-transform: uppercase;
     }
-    .badge.ok { color: var(--ok); border-color: #238636; background: rgba(35,134,54,.15); }
-    .badge.bad { color: var(--bad); border-color: #da3633; background: rgba(248,81,73,.12); }
-    .badge.pending { color: var(--pending); border-color: #9e6a03; background: rgba(210,153,34,.12); }
+    .badge.ok { color: var(--ok); background: #143524; }
+    .badge.bad { color: var(--bad); background: #3a1d22; }
+    .badge.pending { color: var(--pending); background: #3a2e14; }
     .meta, .hint, .empty { color: var(--muted); font-size: .9rem; }
     .ref-pill {
-      display: inline-block; font-family: var(--mono); font-size: .78rem;
-      padding: .15rem .45rem; border-radius: 4px; border: 1px solid var(--border);
-      background: #0d1117;
+      display: inline-block; font-family: var(--mono); font-size: .78rem; font-weight: 500;
+      padding: .2rem .45rem; border-radius: 4px; background: var(--elevated); color: var(--muted);
     }
-    .ref-pill.main { border-color: #238636; color: var(--ok); }
-    .ref-pill.dev { border-color: #1f6feb; color: var(--accent); }
-    .ref-pill.feature { border-color: #9e6a03; color: var(--pending); }
+    .ref-pill.main { color: var(--ok); }
+    .ref-pill.dev { color: var(--accent); }
+    .ref-pill.feature { color: var(--pending); }
     .ref-pill.unknown { color: var(--muted); }
+    table.data {
+      width: 100%; border-collapse: collapse; font-size: .9rem;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden;
+    }
+    table.data th, table.data td {
+      border: none; border-bottom: 1px solid var(--border);
+      padding: .85rem 1rem; text-align: left; vertical-align: middle;
+    }
+    table.data th {
+      background: var(--elevated); color: var(--muted); font-weight: 500;
+      font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+    }
+    table.data tbody tr:last-child td { border-bottom: none; }
+    table.data tbody tr:hover td { background: transparent; }
 `;
 
 function topHeader(opts?: { githubAppConfigured?: boolean; crumb?: string }): string {
@@ -151,7 +183,7 @@ function versionListRows(campaigns: Campaign[]): string {
     .join("");
 
   return `
-  <table class="versions">
+  <table class="data versions">
     <thead>
       <tr>
         <th>Version</th>
@@ -177,6 +209,7 @@ export function renderLoginHtml(opts?: { error?: string; next?: string; demoPref
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Sign in · Chronos firmware lab</title>
+  ${fontLinks}
   <style>
     ${sharedCss}
     main.login {
@@ -184,20 +217,20 @@ export function renderLoginHtml(opts?: { error?: string; next?: string; demoPref
     }
     .card {
       width: min(24rem, 100%); background: var(--panel); border: 1px solid var(--border);
-      border-radius: 12px; padding: 1.5rem 1.35rem;
+      border-radius: 8px; padding: 1.5rem 1.35rem;
     }
-    h1 { margin: 0 0 .35rem; font-size: 1.35rem; }
+    h1 { margin: 0 0 .35rem; font-size: 1.35rem; font-weight: 600; }
     .sub { margin: 0 0 1.1rem; color: var(--muted); font-size: .92rem; }
     label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
     input[type="password"] {
-      width: 100%; background: #0d1117; border: 1px solid var(--border); color: var(--text);
-      border-radius: 8px; padding: .55rem .7rem; font-family: var(--mono); font-size: .95rem;
+      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: .55rem .7rem; font-family: var(--mono); font-size: .95rem;
     }
     button {
-      margin-top: .9rem; width: 100%; background: #238636; border: 1px solid #2ea043;
-      color: #fff; border-radius: 8px; padding: .55rem .75rem; font: inherit; cursor: pointer;
+      margin-top: .9rem; width: 100%; background: #238636; border: 1px solid #238636;
+      color: #fff; border-radius: 6px; padding: .55rem .75rem; font: inherit; cursor: pointer;
     }
-    button:hover { filter: brightness(1.05); }
+    button:hover { background: #2ea043; }
     .error { color: var(--bad); font-size: .9rem; margin: 0 0 .75rem; }
     .hint { margin: .85rem 0 0; color: var(--muted); font-size: .8rem; }
   </style>
@@ -235,17 +268,18 @@ export function renderGitHubAppSetupHtml(opts: {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Connect GitHub App · Chronos firmware lab</title>
+  ${fontLinks}
   <style>
     ${sharedCss}
     main { max-width: 36rem; margin: 0 auto; padding: 2rem 1.25rem; }
     .card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1.35rem;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1.35rem;
     }
-    h1 { margin: 0 0 .35rem; font-size: 1.35rem; }
+    h1 { margin: 0 0 .35rem; font-size: 1.35rem; font-weight: 600; }
     .sub { margin: 0 0 1rem; color: var(--muted); font-size: .92rem; }
     .ok { color: var(--ok); }
     button {
-      background: #238636; border: 1px solid #2ea043; color: #fff; border-radius: 8px;
+      background: #238636; border: 1px solid #238636; color: #fff; border-radius: 6px;
       padding: .55rem .9rem; font: inherit; cursor: pointer;
     }
   </style>
@@ -278,24 +312,23 @@ export function renderDashboardHtml(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chronos firmware lab</title>
+  ${fontLinks}
   <style>
     ${sharedCss}
     ${shellCss}
-    table.versions { width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-    th, td { border-bottom: 1px solid var(--border); padding: .65rem .75rem; text-align: left; vertical-align: top; }
-    th { background: #21262d; color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
-    tr:last-child td { border-bottom: none; }
-    tr:hover td { background: rgba(88,166,255,.04); }
-    h2 { margin: 0 0 .85rem; font-size: 1.05rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    h2 {
+      margin: 0 0 .35rem; font-size: 1.05rem; font-weight: 600; color: var(--text);
+    }
+    .page-intro { margin: 0 0 1.25rem; color: var(--muted); font-size: .92rem; max-width: 40rem; }
   </style>
 </head>
 <body>
   ${topHeader({ githubAppConfigured: opts?.githubAppConfigured })}
   <main>
     <h2>Versions</h2>
-    <p class="hint" style="margin-top:-.4rem;margin-bottom:1rem">
-      Each row is one Hardware Validation run (feature branch, <code>dev</code>, or <code>main</code>).
-      Open a version for automatic results and manual QA. Ready re-runs <em>that same</em> pipeline.
+    <p class="page-intro">
+      Each row is one Hardware Validation run. Open a version for results and manual QA.
+      Ready re-runs that same pipeline.
     </p>
     ${versionListRows(campaigns)}
   </main>
@@ -353,37 +386,50 @@ export function renderVersionDetailHtml(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${esc(c.buildKey)} · Chronos firmware lab</title>
+  ${fontLinks}
   <style>
     ${sharedCss}
     ${shellCss}
-    .campaign {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 1rem 1.25rem 1.25rem;
+    main { max-width: 960px; }
+    .campaign { padding: 0; }
+    .campaign > header { margin-bottom: 1.5rem; }
+    .campaign h2 {
+      margin: 0 0 .4rem; font-size: 1.2rem; font-weight: 600; font-family: var(--mono);
     }
-    .campaign h2 { margin: 0 0 .35rem; font-size: 1.25rem; font-family: var(--mono); }
-    .campaign h3 { margin: 1.1rem 0 .4rem; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .campaign h3 {
+      margin: 1.75rem 0 .65rem; font-size: .8rem; font-weight: 500;
+      color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+    }
     .status-hero {
-      margin: .75rem 0 1rem; padding: .85rem 1rem; border-radius: 8px;
-      border: 1px solid var(--border); background: #0d1117;
+      margin: .85rem 0 1rem; padding: .9rem 1rem; border-radius: 8px;
+      background: var(--panel); border: 1px solid var(--border);
       display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center;
     }
     .status-hero .detail { color: var(--muted); font-size: .9rem; }
-    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-    th, td { border: 1px solid var(--border); padding: .4rem .55rem; text-align: left; vertical-align: top; }
-    th { background: #21262d; color: var(--muted); font-weight: 600; }
-    .req { font-size: .7rem; color: var(--pending); border: 1px solid var(--pending); padding: 0 .3rem; border-radius: 3px; }
+    .req {
+      font-size: .7rem; color: var(--pending); background: #3a2e14;
+      padding: .05rem .35rem; border-radius: 3px; margin-left: .25rem;
+    }
     button {
-      background: #21262d; color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: .25rem .55rem; cursor: pointer; font: inherit;
+      background: var(--elevated); color: var(--text); border: 1px solid var(--border);
+      border-radius: 5px; padding: .3rem .55rem; cursor: pointer; font: inherit; font-size: .82rem;
     }
-    button:hover { border-color: var(--accent); }
-    button:disabled { opacity: .45; cursor: not-allowed; }
-    button.conclude { background: #238636; border-color: #2ea043; margin-top: .5rem; }
+    button:hover { border-color: #3d4450; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+    button.ready-btn {
+      background: #238636; border-color: #238636; color: #fff;
+      margin-top: .75rem; padding: .45rem .9rem; font-size: .9rem;
+    }
+    button.ready-btn:hover:not(:disabled) { background: #2ea043; }
     .actions { white-space: nowrap; }
+    .ready-status { margin-left: .65rem; color: var(--muted); font-size: .88rem; }
     pre.summary {
-      background: #0d1117; border: 1px solid var(--border); padding: .75rem;
-      overflow: auto; max-height: 22rem; font-family: var(--mono); font-size: .78rem;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: .85rem; overflow: auto; max-height: 22rem;
+      font-family: var(--mono); font-size: .78rem;
     }
+    details { margin-top: 1.5rem; color: var(--muted); }
+    details summary { cursor: pointer; }
   </style>
 </head>
 <body>
@@ -417,7 +463,7 @@ export function renderVersionDetailHtml(
 
     <section>
       <h3>Phases</h3>
-      <table>
+      <table class="data">
         <thead><tr><th>Phase</th><th>PASS</th><th>FAIL</th><th>BLOCKED</th><th>INFRA_ERROR</th><th>N/A</th></tr></thead>
         <tbody>
           ${c.phases
@@ -432,7 +478,7 @@ export function renderVersionDetailHtml(
 
     <section>
       <h3>Firmware</h3>
-      <table>
+      <table class="data">
         <thead><tr><th>Device</th><th>Before</th><th>Release</th><th>Candidate</th></tr></thead>
         <tbody>
           ${c.firmware
@@ -447,7 +493,7 @@ export function renderVersionDetailHtml(
 
     <section>
       <h3>Automatic results (sample)</h3>
-      <table>
+      <table class="data">
         <thead><tr><th>Test</th><th>Result</th><th>Details</th></tr></thead>
         <tbody>${autos}${more}</tbody>
       </table>
@@ -455,16 +501,16 @@ export function renderVersionDetailHtml(
 
     <section>
       <h3>Manual QA</h3>
-      <p class="hint">Required manuals must be PASS. Then Ready re-runs <strong>this same</strong> Hardware Validation run (failed jobs only) so the pipeline can go green.</p>
-      <table>
+      <p class="hint">Required manuals must be PASS. Then Ready re-runs this same Hardware Validation run so the pipeline can go green.</p>
+      <table class="data">
         <thead><tr><th>Test</th><th>Result</th><th>Details</th><th>Update</th></tr></thead>
         <tbody>${manuals}</tbody>
       </table>
       <p>
-        <button type="button" class="conclude" data-ready="${esc(c.id)}" ${c.gate === "passed" ? "" : "disabled"}>
+        <button type="button" class="ready-btn" data-ready="${esc(c.id)}" ${c.gate === "passed" ? "" : "disabled"}>
           ${readyLabel}
         </button>
-        <span class="conclude-status" id="ready-${esc(c.id)}">${c.readyAt ? esc(`Ready at ${c.readyAt}`) : ""}</span>
+        <span class="ready-status" id="ready-${esc(c.id)}">${c.readyAt ? esc(`Ready at ${c.readyAt}`) : ""}</span>
       </p>
       ${
         c.readyDispatch
@@ -541,11 +587,16 @@ export function renderResultPage(c: Campaign): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Validation · ${esc(c.buildKey)}</title>
+  ${fontLinks}
   <style>
     ${sharedCss}
     ${shellCss}
     main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem; }
-    pre { background: #161b22; border: 1px solid var(--border); padding: 1rem; overflow: auto; font-size: .82rem; }
+    h1 { font-size: 1.35rem; font-weight: 600; }
+    pre {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1rem; overflow: auto; font-size: .82rem; font-family: var(--mono);
+    }
   </style>
 </head>
 <body>

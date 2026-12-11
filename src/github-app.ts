@@ -190,7 +190,7 @@ export function buildAppManifest(env: Env, publicBase?: string): Record<string, 
   const base = (publicBase || env.PUBLIC_BASE_URL).replace(/\/$/, "");
   return {
     name: "Chronos HW Lab",
-    description: "Dispatches conclude-gate and updates hardware-validation checks for the firmware lab.",
+    description: "Re-runs failed Hardware Validation jobs and updates hardware-validation checks for the firmware lab.",
     url: base,
     hook_attributes: {
       url: `${base}/github/webhook`,
