@@ -36,10 +36,9 @@ npm run build && npm start
 | Hardware-validation files | `GET /api/hardware-validation` (alias `/api/catalog`) + `LAB_INGEST_TOKEN` |
 | Ingest CI results | `POST /api/campaigns` + `Authorization: Bearer $LAB_INGEST_TOKEN` (or `X-API-Token` / `X-Lab-Token`) |
 | Update manual test | `PATCH /api/campaigns/:id/manual/:testId` `{ "status": "PASS" }` + `Authorization: Bearer $LAB_INGEST_TOKEN` |
-| Ready (dispatch conclude) | `POST /api/campaigns/:id/ready` + QA bearer |
+| Ready (re-run same HV failed jobs) | `POST /api/campaigns/:id/ready` + QA bearer |
 | Result page (Studio-ready URL) | `/results/esp_node_s%2F1.5.0.demo` (HTML, no API token) |
 | Annotation JSON | `/api/campaigns/:id/annotation` + `LAB_INGEST_TOKEN` |
-| Conclude (alias of Ready + optional direct check patch) | `POST /api/campaigns/:id/conclude` + QA bearer |
 
 Unauthenticated `/api/*` returns **401 JSON**. Browser UI uses `/login` + HttpOnly `lab_auth` cookie (same `LAB_INGEST_TOKEN`); CI keeps sending Bearer / `X-API-Token`.
 
@@ -109,17 +108,17 @@ QA dashboard
 Lab service Ready handler
   → requires gate=passed
   → HMAC ready_proof (READY_SECRET or LAB_INGEST_TOKEN)
-  → GitHub API workflow_dispatch on conclude-gate.yml
-       inputs: lab_campaign_id, check_run_id, build_key, head_sha, ready_proof
+  → GitHub API POST …/actions/runs/{githubRunId}/rerun-failed-jobs
+       (same Hardware Validation run — not a new workflow)
   → persists readyAt + readyDispatch in SQLite
-  → without GITHUB_TOKEN returns HTTP 502 (path still implemented; data kept)
+  → without GitHub App / GITHUB_TOKEN returns HTTP 502 (data still kept)
 
-conclude-gate.yml
-  → GET lab /api/campaigns/:id (verify required manuals PASS + gate)
-  → PATCH check-run → success (uses checkRunId from input or lab payload)
+Hardware Validation report (on that re-run)
+  → re-queries lab for live manuals / gate
+  → PATCH check-run → success when required manuals PASS
 ```
 
-`GITHUB_TOKEN` on the lab needs `actions:write` (dispatch) and optionally `checks:write` if you also call `/conclude` with direct patch. In Actions, `github.token` with `checks:write` is enough for the conclude job.
+GitHub App (or `GITHUB_TOKEN`) on the lab needs `actions:write` for `rerun-failed-jobs`. The report job uses `github.token` with `checks:write`.
 
 ## Environment
 
@@ -128,11 +127,9 @@ conclude-gate.yml
 | `PORT` | `8787` | Listen port |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:$PORT` | Base URL embedded in `resultUrl` / summaries |
 | `LAB_DB_PATH` | `./data/lab.sqlite` / `/data/lab.sqlite` | SQLite file |
-| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for ingest + API reads (`Bearer` / `X-API-Token` / `X-Lab-Token`) |
-| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for API reads + manual updates / Ready / conclude |
-| GitHub App | *(preferred)* | Connect at `/setup/github-app` (stores `data/github-app.json`) for Ready / check patch |
+| `LAB_INGEST_TOKEN` | `demo-ingest-token` | Token for all `/api/*` (ingest, reads, manuals, Ready) |
+| GitHub App | *(preferred)* | Connect at `/setup/github-app` (stores `data/github-app.json`) for Ready |
 | `GITHUB_TOKEN` | *(optional fallback)* | PAT if App not configured |
-| `CONCLUDE_WORKFLOW` | `conclude-gate.yml` | Workflow file to dispatch |
 | `READY_SECRET` | *(falls back to LAB_INGEST_TOKEN)* | HMAC secret for `ready_proof` |
 | `DEMO_BUILD_KEY` | *(Actions variable)* | Optional CI `buildKey` override for Hardware Validation workflow only |
 | `GITHUB_OWNER` / `GITHUB_REPO` / `CHECK_NAME` | `1k-off` / `chronos-hw-test-dashboard` / `hardware-validation-gate` | GitHub target |
@@ -147,12 +144,10 @@ CI (Hardware Validation)  — only way campaigns appear
   report  → PATCH check conclusion=failure while required manuals pending
             (workflow step also exits non-zero)
 
-QA dashboard
-  mark required manuals PASS (status copy in SQLite)
-  click Ready → dispatch Conclude Gate
-
-Conclude Gate
-  fetch campaign from lab → PATCH check conclusion=success
+QA dashboard (`/` versions → `/versions/:id`)
+  mark required manuals PASS
+  click Ready → re-run failed jobs on the same Hardware Validation run
+  report job re-queries lab → PATCH check conclusion=success
 ```
 
 Fake Studio `buildKey` used by the demo workflow: `esp_node_s/1.5.0.demo`. Lab never invents campaigns — only CI ingest.
@@ -161,18 +156,17 @@ Fake Studio `buildKey` used by the demo workflow: `esp_node_s/1.5.0.demo`. Lab n
 
 | Workflow | Role |
 | --- | --- |
-| `.github/workflows/hardware-validation.yml` | Mocked select → hardware (catalog) → report + gate |
-| `.github/workflows/conclude-gate.yml` | Ready / workflow_dispatch: verify lab → patch check success |
+| `.github/workflows/hardware-validation.yml` | Mocked select → hardware (catalog) → report + gate; Ready re-runs failed jobs on this same run |
 
 ### Secrets / variables (for live Actions → lab ingest)
 
 **Hosted GitHub Actions cannot reach `http://127.0.0.1:8787` on your PC.** If `LAB_BASE_URL` is unset or points at localhost, the hardware job still builds artifacts and fails the gate for pending manuals, but the dashboard stays empty until something POSTs ingest.
 
-Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `Authorization: Bearer $LAB_INGEST_TOKEN` on ingest; conclude-gate sends `Authorization: Bearer $LAB_INGEST_TOKEN` on reads.
+Lab auth is **API token only** (disable proxy SSO on the public URL). CI sends `Authorization: Bearer $LAB_INGEST_TOKEN` on ingest and when the report job re-queries the lab.
 
 | Type | Name | Purpose |
 | --- | --- | --- |
-| Secret | `LAB_INGEST_TOKEN` | Bearer for ingest + conclude-gate + QA mutations (match lab; demo `demo-ingest-token`) |
+| Secret | `LAB_INGEST_TOKEN` | Bearer for ingest + report lab reads + QA mutations (match lab; demo `demo-ingest-token`) |
 | **Variable** (not Secret) | `LAB_BASE_URL` | **Publicly reachable** lab base URL, no trailing slash — `https://ctd.sandbox.ukad.dev` |
 | Variable | `DEMO_BUILD_KEY` | Optional override |
 
@@ -236,7 +230,7 @@ scripts/mock_supervise.mjs    Mock supervise CLI
 lab/manual-qa.json            Demo manual QA catalog
 src/                          Node HTTP service (API + dashboard UI + SQLite)
 Dockerfile / compose.yaml     Podman & Docker Compose (+ lab-sqlite volume)
-.github/workflows/            hardware-validation.yml, conclude-gate.yml
+.github/workflows/            hardware-validation.yml
 docs/                         metadata contract + samples
 ```
 
@@ -244,4 +238,4 @@ docs/                         metadata contract + samples
 
 - No MQTT bench, no `chronos_validation` package, no firmware binaries
 - Automatic results are always PASS in the mock generator
-- Check / workflow_dispatch soft-fails without tokens; lab data still persists
+- Check / Ready soft-fails without GitHub tokens; lab data still persists

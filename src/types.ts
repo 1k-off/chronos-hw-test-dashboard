@@ -129,9 +129,7 @@ export interface Env {
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   CHECK_NAME: string;
-  /** workflow file to dispatch on Ready (default conclude-gate.yml). */
-  CONCLUDE_WORKFLOW: string;
-  /** Shared secret / proof material for Ready → conclude-gate (defaults to LAB_INGEST_TOKEN). */
+  /** Shared secret / proof material for Ready HMAC (defaults to LAB_INGEST_TOKEN). */
   READY_SECRET?: string;
   /** Single API token for all /api/* (ingest, reads, manual QA, Ready). */
   LAB_INGEST_TOKEN?: string;
